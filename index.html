@@ -103,6 +103,10 @@ pre.out { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--fon
 #blist { max-height: 340px; overflow-y: auto; }
 .bkh { font-size: 0.8rem; font-weight: 600; color: var(--muted); margin: 12px 0 2px; text-transform: uppercase; letter-spacing: 0.04em; }
 .cap.bad { color: var(--warn); }
+.bstat { display: flex; gap: 18px; flex-wrap: wrap; padding: 10px 12px; border: 1px solid var(--line); border-radius: 7px; background: var(--field); }
+.badge { display: inline-block; font-weight: 700; font-size: 0.9rem; border-radius: 6px; padding: 5px 10px; margin: 0 0 10px; }
+.badge.ok { background: var(--accent); color: var(--accent-ink); }
+.badge.q { background: var(--warn-bg); color: var(--warn); border: 1px solid var(--warn); }
 textarea { width: 100%; min-width: 0; min-height: 96px; font: inherit; color: var(--ink); background: var(--field); border: 1px solid var(--line); border-radius: 7px; padding: 9px 10px; resize: vertical; }
 textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 [hidden] { display: none !important; }
@@ -162,7 +166,7 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
 <div class="wrap">
   <h1>Greenbrier Limo Quote</h1>
   <p class="sub">Type as the customer talks. The quote updates as you go.</p>
-  <nav class="goto" id="goto" aria-label="Go to"><button type="button" data-h="Call notes">Start</button><button type="button" data-h="Saved bookings">Saved bookings</button><button type="button" data-h="Driver">Driver</button><button type="button" data-h="Payment">Payment and Square</button><button type="button" data-h="Quote">Quote and print</button></nav>
+  <nav class="goto" id="goto" aria-label="Go to"><button type="button" data-h="Call notes">Start</button><button type="button" data-h="Saved bookings">Saved bookings</button><button type="button" data-h="Driver">Driver</button><button type="button" data-h="Payment">Payment</button><button type="button" data-h="Quote">Quote and print</button></nav>
 
   <div class="grid">
     <div class="cards">
@@ -350,14 +354,17 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
 
       <section class="card o10">
         <h2>Payment</h2>
+        <div class="bstat" id="bstatBox" aria-live="polite">
+          <label class="check"><input type="checkbox" id="bconf" class="ns" disabled> Confirmed booking (paid)</label>
+          <label class="check"><input type="checkbox" id="bquote" class="ns" disabled checked> Quote only (not booked)</label>
+        </div>
+        <p class="hint" style="margin:6px 0 12px">Set by the payment status below. A trip is only booked once it is paid. First come, first served: a quote does not hold the date or the vehicle.</p>
         <div class="row"><div><label for="payopt">Deposit or pay in full</label>
         <select id="payopt"><option value="dep">Deposit to hold the date</option><option value="full">Pay in full</option></select></div>
         <div><label for="tdays">Trip days</label><input type="number" id="tdays" min="1" max="60" step="1" inputmode="numeric"><input type="checkbox" id="tdaysm" style="display:none" tabindex="-1" aria-hidden="true"></div></div>
         <p class="hint" id="depmath" style="margin-top:6px"></p>
         <p class="hint" style="margin-top:8px">The deposit is $150 per vehicle for each trip day. Trip days fills in from the pickup dates. Type over it for an overnight trip. A total no bigger than the deposit is paid in full. Take cards in Square only. Never type card numbers on this page.</p>
-        <div class="btns" style="margin:6px 0 4px"><a class="btn" href="https://squareup.com/dashboard/invoices" target="_blank" rel="noopener">Open Square invoices</a><a class="btn" href="https://squareup.com/dashboard/virtual-terminal" target="_blank" rel="noopener">Square virtual terminal</a></div>
         <div class="row" style="margin-top:12px"><div><label for="paystat">Payment status</label><select id="paystat"><option value="Not paid">Not paid</option><option value="Deposit paid">Deposit paid</option><option value="Paid in full">Paid in full</option><option value="Invoice sent">Invoice sent</option></select></div><div><label for="sqinv">Square invoice #</label><input type="text" id="sqinv" autocomplete="off"></div></div>
-        <div class="row one"><div><label for="sqlink">Square invoice or payment link</label><input type="text" id="sqlink" autocomplete="off" placeholder="Paste the link from Square"></div></div>
         <div class="row"><div><label for="depamt">Deposit paid ($)</label><input type="number" id="depamt" inputmode="decimal" step="0.01" min="0"></div><div><label for="depdate">Deposit paid on</label><input type="date" id="depdate"></div></div>
         <div class="row"><div><label for="balamt">Balance paid ($)</label><input type="number" id="balamt" inputmode="decimal" step="0.01" min="0"></div><div><label for="baldate">Balance paid on</label><input type="date" id="baldate"></div></div>
         <div class="row one"><div><label for="sqnote">Square note</label><input type="text" id="sqnote" autocomplete="off" placeholder="Name in Square, receipt #, refund note"></div></div>
@@ -367,6 +374,7 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
 
     <aside class="card quote" aria-live="polite">
       <h2>Quote</h2>
+      <div class="badge" id="bbadge"></div>
       <table class="q" id="qtable"></table>
       <ul class="warns" id="warns"></ul>
       <div class="spacer"></div>
@@ -620,6 +628,13 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
   $("tdays").addEventListener("input", function () { $("tdaysm").checked = $("tdays").value.trim() !== ""; });
   function payFull(q) { return $("payopt").value === "full" || q.total <= depositAmt(q); }
 
+  function isConfirmed() { var p = sv("paystat"); return p === "Paid in full" || p === "Deposit paid"; }
+  function drawStatus() {
+    var c = isConfirmed();
+    $("bconf").checked = c; $("bquote").checked = !c;
+    var b = $("bbadge"); b.className = "badge " + (c ? "ok" : "q");
+    b.textContent = c ? "\u2713 CONFIRMED BOOKING" : "QUOTE ONLY - NOT BOOKED";
+  }
   function render() {
     if (!$("tdaysm").checked) $("tdays").value = autoDays();
     drawAhd();
@@ -650,7 +665,9 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
     $("depmath").textContent = payFull(q) ? ($("payopt").value === "full" ? "" : "Total is no more than the deposit (" + depositMath(q) + " = " + money(depositAmt(q)) + "), so it is paid in full.") : "Deposit: " + depositMath(q) + " = " + money(depositAmt(q)) + ".";
     $("barTotal").textContent = money(q.total);
 
+    drawStatus();
     var w = [];
+    if (!isConfirmed()) w.push("Quote only. This trip is not booked until it is paid. First come, first served: if someone else books and pays first, they get the vehicle.");
     if (q.legs > 1 && $("pdate").value && $("pdate2").value && $("pdate2").value < $("pdate").value) w.push("Transfer 2 is dated before transfer 1. Put the transfers in date order.");
     if (q.hours === 0) w.push("Add drive time or pick a destination to price the trip.");
     if (q.isLinc) w.push("The Lincoln is mostly used for the SkyWest pilot runs. It only takes short trips, meaning a round trip from the garage that takes an hour or less. Check the pilot schedule first." + (q.hours > 1 ? " This trip is over an hour, so it is not a short trip." : "") + "");
@@ -810,7 +827,7 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
     } catch (e) { fallback(); }
   }
 
-  ["tdays", "sendvia", "vcount", "driver2", "driver3", "t2d1", "t2d2", "t2d3", "sqlink", "depamt", "depdate", "balamt", "baldate", "sqnote", "cname", "company", "resv", "broker", "driver", "requested", "same", "dest2", "hrs2", "mins2", "ptail", "dtail", "pdate2", "ptime2", "paddr2", "ptail2", "daddr2", "dtail2", "legs", "aff", "payopt", "leadphone", "cphone", "cemail", "vehicle", "dest", "hrs", "mins", "event", "pdate", "lead", "pax", "bags", "seats", "golf", "paddr", "daddr", "other"].forEach(function (id) {
+  ["paystat", "sqinv", "tdays", "sendvia", "vcount", "driver2", "driver3", "t2d1", "t2d2", "t2d3", "depamt", "depdate", "balamt", "baldate", "sqnote", "cname", "company", "resv", "broker", "driver", "requested", "same", "dest2", "hrs2", "mins2", "ptail", "dtail", "pdate2", "ptime2", "paddr2", "ptail2", "daddr2", "dtail2", "legs", "aff", "payopt", "leadphone", "cphone", "cemail", "vehicle", "dest", "hrs", "mins", "event", "pdate", "lead", "pax", "bags", "seats", "golf", "paddr", "daddr", "other"].forEach(function (id) {
     $(id).addEventListener("input", render); $(id).addEventListener("change", render);
   });
   ["wait", "waitMode"].forEach(function (id) {
@@ -974,6 +991,7 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
     h += '<div class="chk"><div><span class="box"></span>Calendar</div><div><span class="box"></span>Invited driver to the event</div><div><span class="box"></span>Paid in full on ______</div><div><span class="box"></span>Texted pax the driver info</div><div><span class="box"></span>Texted driver a reminder</div></div>';
     h += '<div class="ln"><span class="box"></span>Deposit &nbsp;&nbsp; <span class="box"></span>Paid</div>';
     h += "<h2>Greenbrier Limo</h2>";
+    h += '<div class="ctr" style="font-weight:700;margin:4px 0">' + (isConfirmed() ? "CONFIRMED BOOKING" : "QUOTE ONLY - NOT BOOKED") + "</div>";
     h += '<div class="ctr">584 Airport Rd. Suite 5, Lewisburg WV 24901</div><div class="ctr">(O) 304-647-4888 (C) 304-520-7273</div><div class="ctr">Greenbrierlimo@gmail.com</div><div style="clear:both"></div><hr>';
     h += '<div class="ln"><b>Contacted by:</b> ' + esc(sv("cname")) + broker + ' &nbsp;&nbsp; <b>Date:</b> ' + today + "</div>";
     h += '<div class="ln"><b>Phone:</b> ' + esc(sv("cphone")) + ' &nbsp;&nbsp; <b>Email:</b> ' + esc(sv("cemail")) + "</div>";
@@ -1000,7 +1018,6 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
     h += '<div class="ln"><b>' + (q.vc > 1 ? "Drivers" : "Driver") + ':</b> ' + esc(q.legs > 1 ? q.legList.map(function (_, i) { return "Transfer " + (i + 1) + ": " + (driversFor(i).filter(Boolean).join(", ") || "not chosen"); }).join("  |  ") : drivers().filter(Boolean).join(", ")) + ($("requested").checked && sv("driver") ? " (requested)" : "") + ' &nbsp;&nbsp; <b>Tip:</b> ' + esc(lastTip) + "</div>";
     h += '<div class="ln"><b>Payment status:</b> ' + esc(sv("paystat")) + (sv("sqinv") ? ' &nbsp;&nbsp; <b>Square invoice #:</b> ' + esc(sv("sqinv")) : "") + "</div>";
     var sqb = [];
-    if (sv("sqlink")) sqb.push("<b>Square link:</b> " + esc(sv("sqlink")));
     if (sv("depamt") || sv("depdate")) sqb.push("<b>Deposit paid:</b> " + (sv("depamt") ? money(Number(sv("depamt"))) : "") + (sv("depdate") ? " on " + esc(dateText(sv("depdate"))) : ""));
     if (sv("balamt") || sv("baldate")) sqb.push("<b>Balance paid:</b> " + (sv("balamt") ? money(Number(sv("balamt"))) : "") + (sv("baldate") ? " on " + esc(dateText(sv("baldate"))) : ""));
     if (sv("sqnote")) sqb.push("<b>Square note:</b> " + esc(sv("sqnote")));
@@ -1226,7 +1243,7 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
     else bmsg("Could not reach the sheet. Check the internet connection, or use Save to Files for now.", true);
   }
   function rowLine(b) {
-    var d = b.date ? dateText(String(b.date)) : "No date", p = [b.time, b.vehicle, b.driver ? "Driver: " + b.driver : "", b.total ? money(Number(b.total)) : "", b.status].filter(Boolean);
+    var d = b.date ? dateText(String(b.date)) : "No date", p = [b.time, b.vehicle, b.driver ? "Driver: " + b.driver : "", b.total ? money(Number(b.total)) : "", /Confirmed|Quote/.test(b.status || "") ? b.status : ((/Paid in full|Deposit paid/.test(b.status || "") ? "\u2713 Confirmed - " : "Quote - ") + (b.status || "Not paid"))].filter(Boolean);
     return { top: d + " - " + (b.name || "No name"), sub: p.join(" | ") };
   }
   var bkShow = {};
@@ -1281,7 +1298,7 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
     var q = compute(), name = sv("lead") || sv("cname");
     if (!name && !sv("pdate")) { bmsg("Add a passenger name or a pickup date before saving.", true); return; }
     if (!$("bid").value) $("bid").value = "b" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-    var summary = { date: sv("pdate"), time: timeText(getT("ptime")), name: name, phone: sv("leadphone") || sv("cphone"), vehicle: (q.vc > 1 ? q.vc + " " : "") + vehName(), driver: allDrivers(q).join(", "), total: q.total, status: sv("paystat") };
+    var summary = { date: sv("pdate"), time: timeText(getT("ptime")), name: name, phone: sv("leadphone") || sv("cphone"), vehicle: (q.vc > 1 ? q.vc + " " : "") + vehName(), driver: allDrivers(q).join(", "), total: q.total, status: (isConfirmed() ? "\u2713 Confirmed" : "Quote") + " - " + sv("paystat") };
     bmsg("Saving...");
     syncCall("save", { id: $("bid").value, summary: summary, data: JSON.stringify(collectState()) })
       .then(function () { bmsg("Saved. Everyone using the page can open it from the list."); return loadList(); }).catch(bfail);
