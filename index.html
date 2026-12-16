@@ -118,6 +118,8 @@ textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; 
 #sheet table { width: 100%; border-collapse: collapse; margin: 12px 0; }
 #sheet td { border: 1px solid #000; padding: 6px 9px; }
 #sheet .box { display: inline-block; width: 13px; height: 13px; border: 1px solid #000; margin-right: 6px; vertical-align: -2px; }
+#sheet .box.on { text-align: center; font-size: 12px; line-height: 13px; font-weight: 700; }
+#sheet .box.on::after { content: "\2713"; }
 #sheet .chk { float: right; border: 1px solid #000; padding: 6px 10px; margin: 0 0 8px 12px; }
 #sheet .chk div { margin: 4px 0; }
 #sheet hr { border: 0; border-top: 1px solid #000; margin: 12px 0; }
@@ -369,6 +371,12 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
         <div class="row"><div><label for="balamt">Balance paid ($)</label><input type="number" id="balamt" inputmode="decimal" step="0.01" min="0"></div><div><label for="baldate">Balance paid on</label><input type="date" id="baldate"></div></div>
         <div class="row one"><div><label for="sqnote">Square note</label><input type="text" id="sqnote" autocomplete="off" placeholder="Name in Square, receipt #, refund note"></div></div>
         <p class="hint">Square details only. Never type card numbers here.</p>
+        <h3 style="margin:16px 0 8px;font-size:1rem">Booking checklist</h3>
+        <label class="check" style="margin-bottom:8px"><input type="checkbox" id="ckCal"> Added to the calendar</label>
+        <label class="check" style="margin-bottom:8px"><input type="checkbox" id="ckInv"> Invited driver to the event</label>
+        <label class="check" style="margin-bottom:8px"><input type="checkbox" id="ckTxPax"> Texted pax the driver info</label>
+        <label class="check" style="margin-bottom:8px"><input type="checkbox" id="ckTxDrv"> Texted driver a reminder</label>
+        <p class="hint">Ticked items print checked on the booking sheet. Deposit, Paid and "Paid in full on" tick themselves from the payment status above.</p>
       </section>
     </div>
 
@@ -827,7 +835,7 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
     } catch (e) { fallback(); }
   }
 
-  ["paystat", "sqinv", "tdays", "sendvia", "vcount", "driver2", "driver3", "t2d1", "t2d2", "t2d3", "depamt", "depdate", "balamt", "baldate", "sqnote", "cname", "company", "resv", "broker", "driver", "requested", "same", "dest2", "hrs2", "mins2", "ptail", "dtail", "pdate2", "ptime2", "paddr2", "ptail2", "daddr2", "dtail2", "legs", "aff", "payopt", "leadphone", "cphone", "cemail", "vehicle", "dest", "hrs", "mins", "event", "pdate", "lead", "pax", "bags", "seats", "golf", "paddr", "daddr", "other"].forEach(function (id) {
+  ["ckCal", "ckInv", "ckTxPax", "ckTxDrv", "paystat", "sqinv", "tdays", "sendvia", "vcount", "driver2", "driver3", "t2d1", "t2d2", "t2d3", "depamt", "depdate", "balamt", "baldate", "sqnote", "cname", "company", "resv", "broker", "driver", "requested", "same", "dest2", "hrs2", "mins2", "ptail", "dtail", "pdate2", "ptime2", "paddr2", "ptail2", "daddr2", "dtail2", "legs", "aff", "payopt", "leadphone", "cphone", "cemail", "vehicle", "dest", "hrs", "mins", "event", "pdate", "lead", "pax", "bags", "seats", "golf", "paddr", "daddr", "other"].forEach(function (id) {
     $(id).addEventListener("input", render); $(id).addEventListener("change", render);
   });
   ["wait", "waitMode"].forEach(function (id) {
@@ -988,8 +996,12 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
     var h = "";
     var today = new Date().toLocaleDateString("en-US", { month: "numeric", day: "numeric", year: "numeric" });
     var broker = $("broker").checked ? " &nbsp; Broker: " + esc(sv("company")) + (sv("resv") ? ", Res # " + esc(sv("resv")) : "") : "";
-    h += '<div class="chk"><div><span class="box"></span>Calendar</div><div><span class="box"></span>Invited driver to the event</div><div><span class="box"></span>Paid in full on ______</div><div><span class="box"></span>Texted pax the driver info</div><div><span class="box"></span>Texted driver a reminder</div></div>';
-    h += '<div class="ln"><span class="box"></span>Deposit &nbsp;&nbsp; <span class="box"></span>Paid</div>';
+    var ps = sv("paystat"), full = ps === "Paid in full", dep = ps === "Deposit paid" || num("depamt") > 0;
+    var bx = function (on) { return '<span class="box' + (on ? " on" : "") + '"></span>'; };
+    var pdOn = full ? (sv("baldate") || sv("depdate")) : "";
+    if (pdOn) { var pp = pdOn.split("-"); pdOn = (+pp[1]) + "/" + (+pp[2]) + "/" + pp[0]; }
+    h += '<div class="chk"><div>' + bx($("ckCal").checked) + 'Calendar</div><div>' + bx($("ckInv").checked) + 'Invited driver to the event</div><div>' + bx(full) + 'Paid in full on ' + (pdOn || "______") + '</div><div>' + bx($("ckTxPax").checked) + 'Texted pax the driver info</div><div>' + bx($("ckTxDrv").checked) + 'Texted driver a reminder</div></div>';
+    h += '<div class="ln">' + bx(dep) + 'Deposit &nbsp;&nbsp; ' + bx(full) + 'Paid</div>';
     h += "<h2>Greenbrier Limo</h2>";
     h += '<div class="ctr" style="font-weight:700;margin:4px 0">' + (isConfirmed() ? "CONFIRMED BOOKING" : "QUOTE ONLY - NOT BOOKED") + "</div>";
     h += '<div class="ctr">584 Airport Rd. Suite 5, Lewisburg WV 24901</div><div class="ctr">(O) 304-647-4888 (C) 304-520-7273</div><div class="ctr">Greenbrierlimo@gmail.com</div><div style="clear:both"></div><hr>';
@@ -1084,8 +1096,9 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
   }
   $("pvPdf").addEventListener("click", function () {
     var full = $("sheet").innerText || $("sheet").textContent, ck = $("sheet").querySelector(".chk"), ckt = ck ? (ck.innerText || ck.textContent) : "";
-    if (ckt && full.indexOf(ckt) >= 0) full = full.replace(ckt, "").replace(/^\s+/, "") + "\n\nChecklist\n" + ckt.split("\n").filter(function (x) { return x.trim(); }).map(function (x) { return "[   ] " + x.trim(); }).join("\n");
-    full = full.replace(/^\s*Deposit\s+Paid\s*$/m, "[   ] Deposit      [   ] Paid");
+    if (ckt && full.indexOf(ckt) >= 0) full = full.replace(ckt, "").replace(/^\s+/, "") + "\n\nChecklist\n" + Array.prototype.map.call(ck.children, function (d) { return (d.querySelector(".box.on") ? "[ X ] " : "[   ] ") + (d.innerText || d.textContent).trim(); }).join("\n");
+    var lb = $("sheet").querySelectorAll(".ln")[0], lbx = lb ? lb.querySelectorAll(".box") : [];
+    full = full.replace(/^\s*Deposit\s+Paid\s*$/m, (lbx[0] && lbx[0].classList.contains("on") ? "[ X ]" : "[   ]") + " Deposit      " + (lbx[1] && lbx[1].classList.contains("on") ? "[ X ]" : "[   ]") + " Paid");
     var pdf = makePdf(full), who = (sv("lead") || sv("cname") || "booking").replace(/[^A-Za-z0-9 _-]/g, "").trim().replace(/\s+/g, "-") || "booking";
     var name = "Greenbrier-" + who + "-" + (sv("pdate") || new Date().toISOString().slice(0, 10)) + "-booking-sheet.pdf", bytes = new Uint8Array(pdf.length);
     for (var i = 0; i < pdf.length; i++) bytes[i] = pdf.charCodeAt(i) & 255;
@@ -1151,6 +1164,7 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
     Array.prototype.forEach.call(allFields(), function (e) {
       if (e.type === "radio") { var k = e.name + "|" + e.value; if (d.r && k in d.r) e.checked = !!d.r[k]; }
       else if (e.id && (e.id in DEF) && (e.id in d.f)) { if (e.type === "checkbox") e.checked = !!d.f[e.id]; else e.value = d.f[e.id]; }
+      else if (/^ck/.test(e.id || "")) e.checked = false;
     });
     [["", "1"], ["2", "2"]].forEach(function (x) {
       $("stops" + x[0]).innerHTML = "";
