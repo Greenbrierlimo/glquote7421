@@ -118,6 +118,7 @@ textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; 
 #sheet table { width: 100%; border-collapse: collapse; margin: 12px 0; }
 #sheet td { border: 1px solid #000; padding: 6px 9px; }
 #sheet .box { display: inline-block; width: 13px; height: 13px; border: 1px solid #000; margin-right: 6px; vertical-align: -2px; }
+#sheet .hl { background: #fff200; font-weight: 700; padding: 0 3px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 #sheet .box.on { text-align: center; font-size: 12px; line-height: 13px; font-weight: 700; }
 #sheet .box.on::after { content: "\2713"; }
 #sheet .chk { float: right; border: 1px solid #000; padding: 6px 10px; margin: 0 0 8px 12px; }
@@ -992,6 +993,7 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
     if (lg.dn && !/to or from/i.test(lg.dn)) { p = "LWB Airport"; d = /^GBR/i.test(lg.dn) ? "The Greenbrier" : lg.dn.replace(/\s*\(.*\)\s*$/, ""); }
     return { p: sv("paddr" + sf) || p, d: sv("daddr" + sf) || d };
   }
+  function pdHl(d) { return d ? '<span class="hl">' + esc(dateText(d)) + "</span>" : "________"; }
   function fillSheet(q) {
     var h = "";
     var today = new Date().toLocaleDateString("en-US", { month: "numeric", day: "numeric", year: "numeric" });
@@ -1000,7 +1002,7 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
     var bx = function (on) { return '<span class="box' + (on ? " on" : "") + '"></span>'; };
     var pdOn = full ? (sv("baldate") || sv("depdate")) : "";
     if (pdOn) { var pp = pdOn.split("-"); pdOn = (+pp[1]) + "/" + (+pp[2]) + "/" + pp[0]; }
-    h += '<div class="chk"><div>' + bx($("ckCal").checked) + 'Calendar</div><div>' + bx($("ckInv").checked) + 'Invited driver to the event</div><div>' + bx(full) + 'Paid in full on ' + (pdOn || "______") + '</div><div>' + bx($("ckTxPax").checked) + 'Texted pax the driver info</div><div>' + bx($("ckTxDrv").checked) + 'Texted driver a reminder</div></div>';
+    h += '<div class="chk"><div>' + bx($("ckCal").checked) + 'Calendar</div><div>' + bx($("ckInv").checked) + 'Invited driver to the event</div><div>' + bx(full) + 'Paid in full on ' + (pdOn ? '<span class="hl">' + pdOn + '</span>' : "______") + '</div><div>' + bx($("ckTxPax").checked) + 'Texted pax the driver info</div><div>' + bx($("ckTxDrv").checked) + 'Texted driver a reminder</div></div>';
     h += '<div class="ln">' + bx(dep) + 'Deposit &nbsp;&nbsp; ' + bx(full) + 'Paid</div>';
     h += "<h2>Greenbrier Limo</h2>";
     h += '<div class="ctr" style="font-weight:700;margin:4px 0">' + (isConfirmed() ? "CONFIRMED BOOKING" : "QUOTE ONLY - NOT BOOKED") + "</div>";
@@ -1014,7 +1016,7 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
       var sf = i ? "2" : "", pl = tripPlaces(lg, sf), st = $("multi" + sf).checked ? stopVals(sf) : [];
       var tl = function (id) { return sv(id) ? " (flight/tail # " + esc(sv(id)) + ")" : ""; };
       if (q.legs > 1) h += '<div class="ln"><b>Trip ' + (i + 1) + "</b></div>";
-      h += '<div class="ln"><b>Pick up date:</b> ' + esc(dateText(sv("pdate" + sf))) + ' &nbsp;&nbsp; <b>Pick up time:</b> ' + esc(timeText(getT("ptime" + sf))) + "</div>";
+      h += '<div class="ln"><b>Pick up date:</b> <span class="hl">' + esc(dateText(sv("pdate" + sf))) + '</span> &nbsp;&nbsp; <b>Pick up time:</b> <span class="hl">' + esc(timeText(getT("ptime" + sf))) + "</span></div>";
       h += '<div class="ln"><b>Pick up address:</b> ' + esc(pl.p) + tl("ptail" + sf) + "</div>";
       st.forEach(function (x, k) { h += '<div class="ln"><b>Stop ' + (k + 1) + ":</b> " + esc(x) + "</div>"; });
       h += '<div class="ln"><b>Drop off address:</b> ' + esc(pl.d) + tl("dtail" + sf) + "</div>";
@@ -1025,13 +1027,13 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
     if (q.ahf) h += "<tr><td>After hours fee (9pm-7am)" + (q.ahList ? ", " + ahDayText(q) : "") + "</td><td>" + money(q.ahf) + "</td></tr>";
     if (q.other) h += "<tr><td>Other fees</td><td>" + money(q.other) + "</td></tr>";
     h += "<tr><td><b>TOTAL</b></td><td><b>" + money(q.total) + "</b></td></tr></table>";
-    if (payFull(q)) h += '<div class="ln"><b>Deposit $</b> none &nbsp;&nbsp; <b>Paid in full:</b> ' + money(q.total) + " &nbsp; Date paid ________</div>";
-    else h += '<div class="ln"><b>Deposit $</b> ' + money(depositAmt(q)) + " (" + depositMath(q) + ") &nbsp; Date paid ________ &nbsp;&nbsp; <b>Balance due $</b> " + money(Math.max(0, q.total - depositAmt(q))) + " &nbsp; Date paid ________</div>";
+    if (payFull(q)) h += '<div class="ln"><b>Deposit $</b> none &nbsp;&nbsp; <b>Paid in full:</b> ' + money(q.total) + (sv("paystat") === "Paid in full" ? "" : " &nbsp; Date paid ________") + "</div>";
+    else h += '<div class="ln"><b>Deposit $</b> ' + money(depositAmt(q)) + " (" + depositMath(q) + ") &nbsp; Date paid " + pdHl(sv("depdate")) + " &nbsp;&nbsp; <b>Balance due $</b> " + money(Math.max(0, q.total - depositAmt(q))) + " &nbsp; Date paid " + pdHl(sv("baldate")) + "</div>";
     h += '<div class="ln"><b>' + (q.vc > 1 ? "Drivers" : "Driver") + ':</b> ' + esc(q.legs > 1 ? q.legList.map(function (_, i) { return "Transfer " + (i + 1) + ": " + (driversFor(i).filter(Boolean).join(", ") || "not chosen"); }).join("  |  ") : drivers().filter(Boolean).join(", ")) + ($("requested").checked && sv("driver") ? " (requested)" : "") + ' &nbsp;&nbsp; <b>Tip:</b> ' + esc(lastTip) + "</div>";
     h += '<div class="ln"><b>Payment status:</b> ' + esc(sv("paystat")) + (sv("sqinv") ? ' &nbsp;&nbsp; <b>Square invoice #:</b> ' + esc(sv("sqinv")) : "") + "</div>";
     var sqb = [];
-    if (sv("depamt") || sv("depdate")) sqb.push("<b>Deposit paid:</b> " + (sv("depamt") ? money(Number(sv("depamt"))) : "") + (sv("depdate") ? " on " + esc(dateText(sv("depdate"))) : ""));
-    if (sv("balamt") || sv("baldate")) sqb.push("<b>Balance paid:</b> " + (sv("balamt") ? money(Number(sv("balamt"))) : "") + (sv("baldate") ? " on " + esc(dateText(sv("baldate"))) : ""));
+    if (sv("depamt") || sv("depdate")) sqb.push("<b>Deposit paid:</b> " + (sv("depamt") ? money(Number(sv("depamt"))) : "") + (sv("depdate") ? " on <span class=\"hl\">" + esc(dateText(sv("depdate"))) + "</span>" : ""));
+    if (sv("balamt") || sv("baldate")) sqb.push("<b>Balance paid:</b> " + (sv("balamt") ? money(Number(sv("balamt"))) : "") + (sv("baldate") ? " on <span class=\"hl\">" + esc(dateText(sv("baldate"))) + "</span>" : ""));
     if (sv("sqnote")) sqb.push("<b>Square note:</b> " + esc(sv("sqnote")));
     if (sqb.length) h += '<div class="ln">' + sqb.join(" &nbsp;&nbsp; ") + "</div>";
     h += '<div class="ln" style="font-size:12px">Payment goes through Square. No card numbers on this sheet.</div>';
