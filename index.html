@@ -1084,7 +1084,20 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
     objs[3] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>";
     objs[4] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>";
     pages.forEach(function (pg, i) {
-      var s = pg.map(function (it) { return "BT /" + (it.bold ? "F2" : "F1") + " " + it.size + " Tf " + L + " " + it.y + " Td (" + esc2(it.t) + ") Tj ET"; }).join("\n");
+      var hon = false;
+      var s = pg.map(function (it) {
+        var parts = it.t.split(/(~\[|\]~)/), x = L, o = "";
+        parts.forEach(function (seg) {
+          if (seg === "~[") { hon = true; return; }
+          if (seg === "]~") { hon = false; return; }
+          if (!seg) return;
+          var w = pdfWidth(seg, it.size) * (hon ? 1.07 : 1);
+          if (hon) o += "1 0.95 0 rg " + (x - 1).toFixed(1) + " " + (it.y - 3) + " " + (w + 2).toFixed(1) + " " + (it.size + 3) + " re f 0 g\n";
+          o += "BT /" + (it.bold || hon ? "F2" : "F1") + " " + it.size + " Tf " + x.toFixed(1) + " " + it.y + " Td (" + esc2(seg) + ") Tj ET\n";
+          x += w;
+        });
+        return o;
+      }).join("");
       objs[5 + i * 2] = "<< /Length " + s.length + " >>\nstream\n" + s + "\nendstream";
       objs[6 + i * 2] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents " + (5 + i * 2) + " 0 R >>";
     });
@@ -1097,10 +1110,14 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
     return out;
   }
   $("pvPdf").addEventListener("click", function () {
-    var full = $("sheet").innerText || $("sheet").textContent, ck = $("sheet").querySelector(".chk"), ckt = ck ? (ck.innerText || ck.textContent) : "";
+    var hls = $("sheet").querySelectorAll(".hl");
+    Array.prototype.forEach.call(hls, function (e) { e.textContent = "~[" + e.textContent + "]~"; });
+    var full = $("sheet").innerText || $("sheet").textContent;
+    var ck = $("sheet").querySelector(".chk"), ckt = ck ? (ck.innerText || ck.textContent) : "";
     if (ckt && full.indexOf(ckt) >= 0) full = full.replace(ckt, "").replace(/^\s+/, "") + "\n\nChecklist\n" + Array.prototype.map.call(ck.children, function (d) { return (d.querySelector(".box.on") ? "[ X ] " : "[   ] ") + (d.innerText || d.textContent).trim(); }).join("\n");
     var lb = $("sheet").querySelectorAll(".ln")[0], lbx = lb ? lb.querySelectorAll(".box") : [];
     full = full.replace(/^\s*Deposit\s+Paid\s*$/m, (lbx[0] && lbx[0].classList.contains("on") ? "[ X ]" : "[   ]") + " Deposit      " + (lbx[1] && lbx[1].classList.contains("on") ? "[ X ]" : "[   ]") + " Paid");
+    Array.prototype.forEach.call(hls, function (e) { e.textContent = e.textContent.slice(2, -2); });
     var pdf = makePdf(full), who = (sv("lead") || sv("cname") || "booking").replace(/[^A-Za-z0-9 _-]/g, "").trim().replace(/\s+/g, "-") || "booking";
     var name = "Greenbrier-" + who + "-" + (sv("pdate") || new Date().toISOString().slice(0, 10)) + "-booking-sheet.pdf", bytes = new Uint8Array(pdf.length);
     for (var i = 0; i < pdf.length; i++) bytes[i] = pdf.charCodeAt(i) & 255;
