@@ -217,7 +217,7 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
         <div id="blist" style="margin-top:6px"></div>
         <details class="more">
           <summary>Connect to the shared sheet (one time on each device)</summary>
-          <div class="row one" style="margin-top:10px"><div><label for="syncUrl">Sheet link</label><input type="text" id="syncUrl" class="ns" autocomplete="off" placeholder="Paste the web app link"></div></div>
+          <div class="row one" style="margin-top:10px"><div><label for="syncUrl">Sheet link</label><input type="text" id="syncUrl" class="ns" autocomplete="off" placeholder="Paste the web app link" value="https://script.google.com/macros/s/AKfycbwj4499j-Mec_iEW24uTCwtQscwk_l--Qw0Xr9yqoJECM0v7QK01TglwcYz848OKItdOw/exec"></div></div>
           <div class="row one"><div><label for="syncPw">Sheet password</label><input type="password" id="syncPw" class="ns" autocomplete="off"></div></div>
           <div class="btns"><button type="button" id="syncSave">Connect</button></div>
         </details>
@@ -1398,6 +1398,8 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
   (function () {
     var c = syncGet(), m = /[#&]b=([A-Za-z0-9]+)/.exec(location.hash);
     if (c) { $("syncUrl").value = c.url; $("syncPw").placeholder = "Saved on this device"; loadList(); }
+    else { var cd = $("syncPw").closest("details"); if (cd) cd.open = true; $("syncPw").placeholder = "Type the sheet password, then tap Connect"; }
+    $("syncPw").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); $("syncSave").click(); } });
     if (m) { if (c) openBooking(m[1]); else bmsg("Connect the shared sheet first (Connect section below), then open the booking link again.", true); }
   })();
 
