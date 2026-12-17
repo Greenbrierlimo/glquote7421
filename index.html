@@ -72,6 +72,8 @@ input:focus-visible, select:focus-visible, button:focus-visible, summary:focus-v
 .tipi::before { content: "i"; }
 .tipi:hover, .tipi:focus-visible, .tipi.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .tiphide { display: none !important; }
+.ckgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; margin-bottom: 4px; }
+#bstatBox[hidden], #rowDep[hidden], #rowBal[hidden], #rowSq[hidden], #tdaysBox[hidden], #bookedBox[hidden] { display: none !important; }
 #tipbox { position: absolute; z-index: 9000; max-width: 300px; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,.18); padding: 9px 11px; font-size: 0.84rem; line-height: 1.4; }
 #tipbox[hidden] { display: none; }
 @media print { .tipi, #tipbox { display: none !important; } }
@@ -375,27 +377,30 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
 
       <section class="card o10">
         <h2>Payment</h2>
-        <div class="bstat" id="bstatBox" aria-live="polite">
+        <div class="badge" id="pbadge" aria-live="polite"></div>
+        <div class="bstat" id="bstatBox" hidden>
           <label class="check"><input type="checkbox" id="bconf" class="ns" disabled> Confirmed booking</label>
           <label class="check"><input type="checkbox" id="bquote" class="ns" disabled checked> Quote only (not booked)</label>
         </div>
-        <label class="check" style="margin:10px 0 4px"><input type="checkbox" id="bbooked"> Booked, not paid yet</label>
+        <label class="check" id="bookedBox" style="margin:0 0 12px"><input type="checkbox" id="bbooked"> Booked, not paid yet</label>
         <p class="hint" style="margin:6px 0 12px">Green = paid in full. Amber = deposit paid. Red = booked but not paid. Grey = quote only. A trip paid by deposit or in full is confirmed on its own. Tick "Booked, not paid yet" for trips that are confirmed but not paid, like broker trips billed later. First come, first served: a quote does not hold the date or the vehicle.</p>
         <div class="row"><div><label for="payopt">Deposit or pay in full</label>
         <select id="payopt"><option value="dep">Deposit to hold the date</option><option value="full">Pay in full</option></select></div>
-        <div><label for="tdays">Trip days</label><input type="number" id="tdays" min="1" max="60" step="1" inputmode="numeric"><input type="checkbox" id="tdaysm" style="display:none" tabindex="-1" aria-hidden="true"></div></div>
+        <div id="tdaysBox"><label for="tdays">Trip days</label><input type="number" id="tdays" min="1" max="60" step="1" inputmode="numeric"><input type="checkbox" id="tdaysm" style="display:none" tabindex="-1" aria-hidden="true"></div></div>
         <p class="hint" id="depmath" style="margin-top:6px"></p>
         <p class="hint" style="margin-top:8px">The deposit is $150 per vehicle for each trip day. Trip days fills in from the pickup dates. Type over it for an overnight trip. A total no bigger than the deposit is paid in full. Take cards in Square only. Never type card numbers on this page.</p>
         <div class="row" style="margin-top:12px"><div><label for="paystat">Payment status</label><select id="paystat"><option value="Not paid">Not paid</option><option value="Deposit paid">Deposit paid</option><option value="Paid in full">Paid in full</option><option value="Invoice sent">Invoice sent</option></select></div><div><label for="sqinv">Square invoice #</label><input type="text" id="sqinv" autocomplete="off"></div></div>
-        <div class="row"><div><label for="depamt">Deposit paid ($)</label><input type="number" id="depamt" inputmode="decimal" step="0.01" min="0"></div><div><label for="depdate">Deposit paid on</label><input type="date" id="depdate"></div></div>
-        <div class="row"><div><label for="balamt">Balance paid ($)</label><input type="number" id="balamt" inputmode="decimal" step="0.01" min="0"></div><div><label for="baldate">Balance paid on</label><input type="date" id="baldate"></div></div>
-        <div class="row one"><div><label for="sqnote">Square note</label><input type="text" id="sqnote" autocomplete="off" placeholder="Name in Square, receipt #, refund note"></div></div>
+        <div class="row" id="rowDep"><div><label for="depamt">Deposit paid ($)</label><input type="number" id="depamt" inputmode="decimal" step="0.01" min="0"></div><div><label for="depdate">Deposit paid on</label><input type="date" id="depdate"></div></div>
+        <div class="row" id="rowBal"><div><label for="balamt">Balance paid ($)</label><input type="number" id="balamt" inputmode="decimal" step="0.01" min="0"></div><div><label for="baldate">Balance paid on</label><input type="date" id="baldate"></div></div>
+        <div class="row one" id="rowSq"><div><label for="sqnote">Square note</label><input type="text" id="sqnote" autocomplete="off" placeholder="Name in Square, receipt #, refund note"></div></div>
         <p class="hint">Square details only. Never type card numbers here.</p>
         <h3 style="margin:16px 0 8px;font-size:1rem">Booking checklist</h3>
-        <label class="check" style="margin-bottom:8px"><input type="checkbox" id="ckCal"> Added to the calendar</label>
-        <label class="check" style="margin-bottom:8px"><input type="checkbox" id="ckInv"> Invited driver to the event</label>
-        <label class="check" style="margin-bottom:8px"><input type="checkbox" id="ckTxPax"> Texted pax the driver info</label>
-        <label class="check" style="margin-bottom:8px"><input type="checkbox" id="ckTxDrv"> Texted driver a reminder</label>
+        <div class="ckgrid">
+        <label class="check"><input type="checkbox" id="ckCal"> On calendar</label>
+        <label class="check"><input type="checkbox" id="ckInv"> Driver invited</label>
+        <label class="check"><input type="checkbox" id="ckTxPax"> Pax texted</label>
+        <label class="check"><input type="checkbox" id="ckTxDrv"> Driver reminded</label>
+        </div>
         <p class="hint">Ticked items print checked on the booking sheet. Deposit, Paid and "Paid in full on" tick themselves from the payment status above.</p>
       </section>
     </div>
@@ -660,12 +665,33 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
   function isConfirmed() { return isPaid() || $("bbooked").checked; }
   function statusText() { var p = sv("paystat"); return isPaid() ? "\u2713 Confirmed - " + p : $("bbooked").checked ? "\u2713 Confirmed - " + (p === "Invoice sent" ? "Not paid, invoice sent" : "Not paid") : "Quote - " + p; }
   function statusClass(t) { t = t || ""; return /Paid in full/.test(t) ? "paid" : /Deposit paid/.test(t) ? "dep" : /Confirmed/.test(t) ? "due" : "quote"; }
+  function drawPayFields() {
+    var ps = sv("paystat"), dep = $("payopt").value === "dep", has = function () { return Array.prototype.some.call(arguments, function (i) { return sv(i) !== ""; }); };
+    $("rowDep").hidden = !(ps === "Deposit paid" || (ps === "Paid in full" && dep) || has("depamt", "depdate"));
+    $("rowBal").hidden = !(ps === "Paid in full" || has("balamt", "baldate"));
+    $("rowSq").hidden = !has("sqnote");
+    $("tdaysBox").hidden = !(dep || $("tdaysm").checked);
+    $("depmath").hidden = !dep;
+    $("bookedBox").hidden = isPaid() && !$("bbooked").checked;
+    var hadDep = Number(sv("depamt")) > 0;
+    $("rowBal").querySelector('label[for="balamt"]').textContent = hadDep ? "Balance paid ($)" : "Amount paid ($)";
+    $("rowBal").querySelector('label[for="baldate"]').textContent = hadDep ? "Balance paid on" : "Paid on";
+  }
+  $("paystat").addEventListener("change", function () {
+    if (sv("paystat") !== "Paid in full") return;
+    var d = new Date(), today = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+    if (!sv("balamt")) { var rest = compute().total - (Number(sv("depamt")) || 0); if (rest > 0) $("balamt").value = Math.round(rest * 100) / 100; }
+    if (!sv("baldate")) $("baldate").value = today;
+  });
   function drawStatus() {
     var c = isConfirmed();
     $("bconf").checked = c; $("bquote").checked = !c;
     var b = $("bbadge"), k = statusClass(statusText());
     b.className = "badge " + (k === "quote" ? "q" : k);
+    drawPayFields();
+    var pb = $("pbadge"); pb.className = b.className;
     b.textContent = k === "paid" ? "\u2713 CONFIRMED - PAID IN FULL" : k === "dep" ? "\u2713 CONFIRMED - DEPOSIT PAID" : k === "due" ? "\u2713 CONFIRMED - NOT PAID YET" : "QUOTE ONLY - NOT BOOKED";
+    pb.textContent = b.textContent;
   }
   function render() {
     if (!$("tdaysm").checked) $("tdays").value = autoDays();
@@ -1465,9 +1491,9 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
   tip(byText("p.hint", "Transfer 2 gets its own"), labelFor("legs"));
   tip(byText("p.hint", "Same vehicle, driver"), q("#leg2 h2"));
   tip(byText("p.hint", "For a long dinner wait"), labelFor("billed"));
-  tip(byText("p.hint", "Green = paid in full"), checkOf("bbooked"));
+  tip(byText("p.hint", "Green = paid in full"), byText("h2", "Payment"));
   tip(byText("p.hint", "The deposit is $150"), labelFor("payopt"));
-  tip(byText("p.hint", "Square details only"), labelFor("sqnote"));
+  tip(byText("p.hint", "Square details only"), labelFor("sqinv"));
   tip(byText("p.hint", "Ticked items print"), byText("h3", "Booking checklist"));
   tip(byText("p.cap", "Set-destination prices"), labelFor("dest"));
   tip(q("#tipcap"), byText("label", "Driver's tip, for the calendar event"));
