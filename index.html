@@ -293,7 +293,6 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
             <option value="David">David Alderman</option>
             <option value="Rick">Rick Keener</option>
             <option value="Randy">Randy Hill</option>
-            <option value="Jim">Jim Goddard</option>
           </select></div></div>
         <div class="row one" id="d2row" hidden><div><label for="driver2">Driver for vehicle 2</label><select id="driver2"></select></div></div>
         <div class="row one" id="d3row" hidden><div><label for="driver3">Driver for vehicle 3</label><select id="driver3"></select></div></div>
@@ -1243,6 +1242,12 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
   }
   function applyState(d) {
     if (!d || d.app !== "greenbrier-quote" || !d.f) throw new Error("not a quote file");
+    // Keep a driver who has left the list on bookings that already name them.
+    ["driver", "driver2", "driver3", "t2d1", "t2d2", "t2d3"].forEach(function (id) {
+      var v = d.f[id], sel = $(id);
+      if (!sel || !v || v === "=" || Array.prototype.some.call(sel.options, function (o) { return o.value === v; })) return;
+      var o = document.createElement("option"); o.value = v; o.textContent = DRIVER_FULL[v] || v; sel.appendChild(o);
+    });
     Array.prototype.forEach.call(allFields(), function (e) {
       if (e.type === "radio") { var k = e.name + "|" + e.value; if (d.r && k in d.r) e.checked = !!d.r[k]; }
       else if (e.id && (e.id in DEF) && (e.id in d.f)) { if (e.type === "checkbox") e.checked = !!d.f[e.id]; else e.value = d.f[e.id]; }
