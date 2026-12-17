@@ -68,6 +68,14 @@ input:focus-visible, select:focus-visible, button:focus-visible, summary:focus-v
 .seg label { font-weight: 500; display: flex; align-items: center; gap: 6px; margin: 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 7px; background: var(--field); color: var(--ink); font-size: 0.9rem; cursor: pointer; }
 .check { font-weight: 500; display: flex; align-items: center; gap: 8px; color: var(--ink); font-size: 0.9rem; margin: 0; }
 .hint { color: var(--muted); font-size: 0.82rem; margin: -4px 0 12px; }
+.tipi { display: inline-flex; align-items: center; justify-content: center; width: 17px; height: 17px; min-height: 0; margin: 0 0 0 6px; padding: 0; border-radius: 50%; border: 1px solid var(--muted); background: transparent; color: var(--muted); font: italic 700 11px/1 Georgia, serif; cursor: help; vertical-align: 1px; flex: none; }
+.tipi::before { content: "i"; }
+.tipi:hover, .tipi:focus-visible, .tipi.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.tiphide { display: none !important; }
+#tipbox { position: absolute; z-index: 9000; max-width: 300px; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,.18); padding: 9px 11px; font-size: 0.84rem; line-height: 1.4; }
+#tipbox[hidden] { display: none; }
+@media print { .tipi, #tipbox { display: none !important; } }
+
 table.q { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 table.q td { padding: 7px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
 table.q td:last-child { text-align: right; white-space: nowrap; padding-left: 12px; }
@@ -371,7 +379,7 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
           <label class="check"><input type="checkbox" id="bconf" class="ns" disabled> Confirmed booking</label>
           <label class="check"><input type="checkbox" id="bquote" class="ns" disabled checked> Quote only (not booked)</label>
         </div>
-        <label class="check" style="margin:10px 0 4px"><input type="checkbox" id="bbooked"> Booked, not paid yet (confirmed with the customer or broker, payment still to come)</label>
+        <label class="check" style="margin:10px 0 4px"><input type="checkbox" id="bbooked"> Booked, not paid yet</label>
         <p class="hint" style="margin:6px 0 12px">Green = paid in full. Amber = deposit paid. Red = booked but not paid. Grey = quote only. A trip paid by deposit or in full is confirmed on its own. Tick "Booked, not paid yet" for trips that are confirmed but not paid, like broker trips billed later. First come, first served: a quote does not hold the date or the vehicle.</p>
         <div class="row"><div><label for="payopt">Deposit or pay in full</label>
         <select id="payopt"><option value="dep">Deposit to hold the date</option><option value="full">Pay in full</option></select></div>
@@ -1402,6 +1410,67 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
     });
   });
   render();
+})();
+</script>
+<script>
+/* Explanations live behind small (i) icons: hover, focus or tap to read them. */
+(function () {
+  function q(sel) { return document.querySelector(sel); }
+  function byText(sel, start) { return Array.prototype.find.call(document.querySelectorAll(sel), function (e) { return (e.textContent || "").trim().indexOf(start) === 0; }); }
+  function labelFor(id) { return q('label[for="' + id + '"]'); }
+  function checkOf(id) { var i = document.getElementById(id); return i ? i.closest("label") : null; }
+  var box = document.createElement("div"); box.id = "tipbox"; box.hidden = true; box.setAttribute("role", "tooltip"); document.body.appendChild(box);
+  var openBtn = null, pinned = false;
+  function show(btn, src) {
+    box.innerHTML = src.innerHTML; box.hidden = false;
+    var r = btn.getBoundingClientRect(), w = Math.min(300, window.innerWidth - 16);
+    box.style.maxWidth = w + "px";
+    var left = Math.max(8, Math.min(r.left + window.scrollX - 12, window.scrollX + window.innerWidth - box.offsetWidth - 8));
+    box.style.left = left + "px"; box.style.top = (r.bottom + window.scrollY + 6) + "px";
+    if (openBtn && openBtn !== btn) openBtn.classList.remove("on");
+    openBtn = btn; btn.classList.add("on");
+  }
+  function hide() { box.hidden = true; if (openBtn) openBtn.classList.remove("on"); openBtn = null; pinned = false; }
+  function tip(src, anchor, keepIf) {
+    if (!src || !anchor) return;
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "tipi ns"; b.setAttribute("aria-label", "What is this?"); b.tabIndex = 0;
+    b.addEventListener("mouseenter", function () { if (!pinned) show(b, src); });
+    b.addEventListener("mouseleave", function () { if (!pinned) hide(); });
+    b.addEventListener("focus", function () { if (!pinned) show(b, src); });
+    b.addEventListener("blur", function () { if (!pinned) hide(); });
+    b.addEventListener("click", function (e) {
+      e.preventDefault(); e.stopPropagation();
+      if (pinned && openBtn === b) { hide(); return; }
+      show(b, src); pinned = true;
+    });
+    anchor.appendChild(b);
+    function sync() {
+      var keep = keepIf && keepIf((src.textContent || "").trim());
+      src.classList.toggle("tiphide", !keep);
+      b.style.display = keep || !(src.textContent || "").trim() ? "none" : "";
+    }
+    sync();
+    new MutationObserver(sync).observe(src, { childList: true, characterData: true, subtree: true });
+  }
+  document.addEventListener("click", function (e) { if (pinned && !box.contains(e.target)) hide(); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") hide(); });
+  window.addEventListener("resize", hide);
+
+  tip(q(".wrap > p.sub"), q(".wrap > h1"));
+  tip(byText("p.hint", "Save a booking so"), byText("h2", "Saved bookings"));
+  tip(byText("p.hint", "Google Maps total"), labelFor("hrs"));
+  tip(byText("p.hint", "Transfer 2 gets its own"), labelFor("legs"));
+  tip(byText("p.hint", "Same vehicle, driver"), q("#leg2 h2"));
+  tip(byText("p.hint", "For a long dinner wait"), labelFor("billed"));
+  tip(byText("p.hint", "Green = paid in full"), checkOf("bbooked"));
+  tip(byText("p.hint", "The deposit is $150"), labelFor("payopt"));
+  tip(byText("p.hint", "Square details only"), labelFor("sqnote"));
+  tip(byText("p.hint", "Ticked items print"), byText("h3", "Booking checklist"));
+  tip(byText("p.cap", "Set-destination prices"), labelFor("dest"));
+  tip(q("#tipcap"), byText("label", "Driver's tip, for the calendar event"));
+  tip(q("#calCap"), byText("h2", "Google Calendar"), function (t) { return /^To turn on/.test(t); });
+  tip(q("#paxCap"), byText("h2", "Message to the passenger"), function (t) { return /^Choose the driver first/.test(t); });
 })();
 </script>
 </body>
