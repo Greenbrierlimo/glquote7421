@@ -107,6 +107,16 @@ pre.out { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--fon
 .badge { display: inline-block; font-weight: 700; font-size: 0.9rem; border-radius: 6px; padding: 5px 10px; margin: 0 0 10px; }
 .badge.ok { background: var(--accent); color: var(--accent-ink); }
 .badge.q { background: var(--warn-bg); color: var(--warn); border: 1px solid var(--warn); }
+.badge.paid { background: #1e7d3a; color: #fff; }
+.badge.dep { background: #fff4d6; color: #7a5200; border: 1px solid #c98a00; }
+.badge.due { background: #c62828; color: #fff; }
+.bk { border-left: 5px solid transparent; padding-left: 9px !important; }
+.bk.st-paid { border-left-color: #1e7d3a; } .bk.st-paid small { color: #1e7d3a; font-weight: 600; }
+.bk.st-dep { border-left-color: #c98a00; } .bk.st-dep small { color: #9a6a00; font-weight: 600; }
+.bk.st-due { border-left-color: #c62828; } .bk.st-due small { color: #c62828; font-weight: 600; }
+.bk.st-quote { border-left-color: #9aa39e; }
+.bklegend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 0.8rem; color: var(--muted); margin: 8px 0 0; }
+.bklegend span::before { content: ''; display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; background: var(--c); }
 textarea { width: 100%; min-width: 0; min-height: 96px; font: inherit; color: var(--ink); background: var(--field); border: 1px solid var(--line); border-radius: 7px; padding: 9px 10px; resize: vertical; }
 textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 [hidden] { display: none !important; }
@@ -358,10 +368,11 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
       <section class="card o10">
         <h2>Payment</h2>
         <div class="bstat" id="bstatBox" aria-live="polite">
-          <label class="check"><input type="checkbox" id="bconf" class="ns" disabled> Confirmed booking (paid)</label>
+          <label class="check"><input type="checkbox" id="bconf" class="ns" disabled> Confirmed booking</label>
           <label class="check"><input type="checkbox" id="bquote" class="ns" disabled checked> Quote only (not booked)</label>
         </div>
-        <p class="hint" style="margin:6px 0 12px">Set by the payment status below. A trip is only booked once it is paid. First come, first served: a quote does not hold the date or the vehicle.</p>
+        <label class="check" style="margin:10px 0 4px"><input type="checkbox" id="bbooked"> Booked, not paid yet (confirmed with the customer or broker, payment still to come)</label>
+        <p class="hint" style="margin:6px 0 12px">Green = paid in full. Amber = deposit paid. Red = booked but not paid. Grey = quote only. A trip paid by deposit or in full is confirmed on its own. Tick "Booked, not paid yet" for trips that are confirmed but not paid, like broker trips billed later. First come, first served: a quote does not hold the date or the vehicle.</p>
         <div class="row"><div><label for="payopt">Deposit or pay in full</label>
         <select id="payopt"><option value="dep">Deposit to hold the date</option><option value="full">Pay in full</option></select></div>
         <div><label for="tdays">Trip days</label><input type="number" id="tdays" min="1" max="60" step="1" inputmode="numeric"><input type="checkbox" id="tdaysm" style="display:none" tabindex="-1" aria-hidden="true"></div></div>
@@ -425,7 +436,7 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
   <div class="totalbar" id="totalbar"><span>Total</span><b id="barTotal">$0</b></div>
 </div>
 
-<div id="pvbar"><button type="button" id="pvBack" style="color:#000;border-color:#000;background:#fff">Back to form</button><button type="button" id="pvPrint" style="background:#000;border-color:#000;color:#fff">Print</button><button type="button" id="pvPdf" style="color:#000;border-color:#000;background:#fff">Save as PDF</button><div>Save as PDF makes a file you can open, email or print later. If Print does nothing on your iPad, tap Share in Safari, then Print.</div></div>
+<div id="pvbar"><button type="button" id="pvBack" style="color:#000;border-color:#000;background:#fff">Back to form</button><button type="button" id="pvPrint" style="background:#000;border-color:#000;color:#fff">Print</button><button type="button" id="pvPdf" style="color:#000;border-color:#000;background:#fff">Save as PDF</button><div>Save as PDF makes a file you can open, email or print later. In the app, Print opens the booking sheet as a PDF so you can print it from there. If nothing opens, use Save as PDF and print the file.</div></div>
 <div id="sheet"></div>
 
 <script>
@@ -637,12 +648,16 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
   $("tdays").addEventListener("input", function () { $("tdaysm").checked = $("tdays").value.trim() !== ""; });
   function payFull(q) { return $("payopt").value === "full" || q.total <= depositAmt(q); }
 
-  function isConfirmed() { var p = sv("paystat"); return p === "Paid in full" || p === "Deposit paid"; }
+  function isPaid() { var p = sv("paystat"); return p === "Paid in full" || p === "Deposit paid"; }
+  function isConfirmed() { return isPaid() || $("bbooked").checked; }
+  function statusText() { var p = sv("paystat"); return isPaid() ? "\u2713 Confirmed - " + p : $("bbooked").checked ? "\u2713 Confirmed - " + (p === "Invoice sent" ? "Not paid, invoice sent" : "Not paid") : "Quote - " + p; }
+  function statusClass(t) { t = t || ""; return /Paid in full/.test(t) ? "paid" : /Deposit paid/.test(t) ? "dep" : /Confirmed/.test(t) ? "due" : "quote"; }
   function drawStatus() {
     var c = isConfirmed();
     $("bconf").checked = c; $("bquote").checked = !c;
-    var b = $("bbadge"); b.className = "badge " + (c ? "ok" : "q");
-    b.textContent = c ? "\u2713 CONFIRMED BOOKING" : "QUOTE ONLY - NOT BOOKED";
+    var b = $("bbadge"), k = statusClass(statusText());
+    b.className = "badge " + (k === "quote" ? "q" : k);
+    b.textContent = k === "paid" ? "\u2713 CONFIRMED - PAID IN FULL" : k === "dep" ? "\u2713 CONFIRMED - DEPOSIT PAID" : k === "due" ? "\u2713 CONFIRMED - NOT PAID YET" : "QUOTE ONLY - NOT BOOKED";
   }
   function render() {
     if (!$("tdaysm").checked) $("tdays").value = autoDays();
@@ -676,6 +691,7 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
 
     drawStatus();
     var w = [];
+    if (isConfirmed() && !isPaid()) w.push("Booked but not paid yet. Collect payment or send the invoice.");
     if (!isConfirmed()) w.push("Quote only. This trip is not booked until it is paid. First come, first served: if someone else books and pays first, they get the vehicle.");
     if (q.legs > 1 && $("pdate").value && $("pdate2").value && $("pdate2").value < $("pdate").value) w.push("Transfer 2 is dated before transfer 1. Put the transfers in date order.");
     if (q.hours === 0) w.push("Add drive time or pick a destination to price the trip.");
@@ -836,7 +852,7 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
     } catch (e) { fallback(); }
   }
 
-  ["ckCal", "ckInv", "ckTxPax", "ckTxDrv", "paystat", "sqinv", "tdays", "sendvia", "vcount", "driver2", "driver3", "t2d1", "t2d2", "t2d3", "depamt", "depdate", "balamt", "baldate", "sqnote", "cname", "company", "resv", "broker", "driver", "requested", "same", "dest2", "hrs2", "mins2", "ptail", "dtail", "pdate2", "ptime2", "paddr2", "ptail2", "daddr2", "dtail2", "legs", "aff", "payopt", "leadphone", "cphone", "cemail", "vehicle", "dest", "hrs", "mins", "event", "pdate", "lead", "pax", "bags", "seats", "golf", "paddr", "daddr", "other"].forEach(function (id) {
+  ["ckCal", "ckInv", "ckTxPax", "ckTxDrv", "bbooked", "paystat", "sqinv", "tdays", "sendvia", "vcount", "driver2", "driver3", "t2d1", "t2d2", "t2d3", "depamt", "depdate", "balamt", "baldate", "sqnote", "cname", "company", "resv", "broker", "driver", "requested", "same", "dest2", "hrs2", "mins2", "ptail", "dtail", "pdate2", "ptime2", "paddr2", "ptail2", "daddr2", "dtail2", "legs", "aff", "payopt", "leadphone", "cphone", "cemail", "vehicle", "dest", "hrs", "mins", "event", "pdate", "lead", "pax", "bags", "seats", "golf", "paddr", "daddr", "other"].forEach(function (id) {
     $(id).addEventListener("input", render); $(id).addEventListener("change", render);
   });
   ["wait", "waitMode"].forEach(function (id) {
@@ -1005,7 +1021,7 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
     h += '<div class="chk"><div>' + bx($("ckCal").checked) + 'Calendar</div><div>' + bx($("ckInv").checked) + 'Invited driver to the event</div><div>' + bx(full) + 'Paid in full on ' + (pdOn ? '<span class="hl">' + pdOn + '</span>' : "______") + '</div><div>' + bx($("ckTxPax").checked) + 'Texted pax the driver info</div><div>' + bx($("ckTxDrv").checked) + 'Texted driver a reminder</div></div>';
     h += '<div class="ln">' + bx(dep) + 'Deposit &nbsp;&nbsp; ' + bx(full) + 'Paid</div>';
     h += "<h2>Greenbrier Limo</h2>";
-    h += '<div class="ctr" style="font-weight:700;margin:4px 0">' + (isConfirmed() ? "CONFIRMED BOOKING" : "QUOTE ONLY - NOT BOOKED") + "</div>";
+    h += '<div class="ctr" style="font-weight:700;margin:4px 0">' + (isConfirmed() ? (isPaid() ? "CONFIRMED BOOKING" : "CONFIRMED BOOKING - NOT PAID YET") : "QUOTE ONLY - NOT BOOKED") + "</div>";
     h += '<div class="ctr">584 Airport Rd. Suite 5, Lewisburg WV 24901</div><div class="ctr">(O) 304-647-4888 (C) 304-520-7273</div><div class="ctr">Greenbrierlimo@gmail.com</div><div style="clear:both"></div><hr>';
     h += '<div class="ln"><b>Contacted by:</b> ' + esc(sv("cname")) + broker + ' &nbsp;&nbsp; <b>Date:</b> ' + today + "</div>";
     h += '<div class="ln"><b>Phone:</b> ' + esc(sv("cphone")) + ' &nbsp;&nbsp; <b>Email:</b> ' + esc(sv("cemail")) + "</div>";
@@ -1046,7 +1062,15 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
     document.body.classList.add("pv"); window.scrollTo(0, 0);
   });
   $("pvBack").addEventListener("click", function () { document.body.classList.remove("pv"); window.scrollTo(0, 0); });
-  $("pvPrint").addEventListener("click", function () { try { window.print(); } catch (e) {} });
+  function noPrintDialog() {
+    var ua = navigator.userAgent || "", inFrame = false;
+    try { inFrame = window.self !== window.top; } catch (e) { inFrame = true; }
+    return inFrame || navigator.standalone === true || (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || /Electron|Claude|; wv\)|FBAN|FBAV|Instagram/i.test(ua) || typeof window.print !== "function";
+  }
+  $("pvPrint").addEventListener("click", function () {
+    if (noPrintDialog()) { sheetPdf(true); return; }
+    try { window.print(); } catch (e) { sheetPdf(true); }
+  });
   // Simple text PDF (Letter size, Helvetica), built here so it works on any device with no extra files.
   var HW = [].concat([278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278], [556, 556, 556, 556, 556, 556, 556, 556, 556, 556], [278, 278, 584, 584, 584, 556], [1015],
     [667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611], [278, 278, 278, 469, 556], [333],
@@ -1109,7 +1133,8 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
     out += "trailer\n<< /Size " + (total + 1) + " /Root 1 0 R >>\nstartxref\n" + xr + "\n%%EOF";
     return out;
   }
-  $("pvPdf").addEventListener("click", function () {
+  $("pvPdf").addEventListener("click", function () { sheetPdf(false); });
+  function sheetPdf(toPrint) {
     var hls = $("sheet").querySelectorAll(".hl");
     Array.prototype.forEach.call(hls, function (e) { e.textContent = "~[" + e.textContent + "]~"; });
     var full = $("sheet").innerText || $("sheet").textContent;
@@ -1122,9 +1147,13 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
     var name = "Greenbrier-" + who + "-" + (sv("pdate") || new Date().toISOString().slice(0, 10)) + "-booking-sheet.pdf", bytes = new Uint8Array(pdf.length);
     for (var i = 0; i < pdf.length; i++) bytes[i] = pdf.charCodeAt(i) & 255;
     var url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" })), a = document.createElement("a");
+    if (toPrint) {
+      var w = null; try { w = window.open(url, "_blank"); } catch (e) {}
+      if (w) { setTimeout(function () { URL.revokeObjectURL(url); }, 60000); return; }
+    }
     a.href = url; a.download = name; document.body.appendChild(a); a.click();
     setTimeout(function () { a.remove(); URL.revokeObjectURL(url); }, 4000);
-  });
+  }
 
 
   Array.prototype.forEach.call(document.querySelectorAll(".wrap h2"), function (h) {
@@ -1283,6 +1312,9 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
   function drawList() {
     var box = $("blist"), f = $("bfind").value.trim().toLowerCase(), today = new Date().toISOString().slice(0, 10);
     box.innerHTML = "";
+    var lg = document.createElement("div"); lg.className = "bklegend";
+    lg.innerHTML = '<span style="--c:#1e7d3a">Paid</span><span style="--c:#c98a00">Deposit paid</span><span style="--c:#c62828">Booked, not paid</span><span style="--c:#9aa39e">Quote</span>';
+    box.appendChild(lg);
     var rows = bookings.filter(function (b) { return !f || (rowLine(b).top + " " + rowLine(b).sub + " " + (b.phone || "")).toLowerCase().indexOf(f) >= 0; });
     var up = rows.filter(function (b) { return !b.date || String(b.date) >= today; }).sort(function (a, b) { return String(a.date || "9999").localeCompare(String(b.date || "9999")); });
     var past = rows.filter(function (b) { return b.date && String(b.date) < today; }).sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); });
@@ -1292,7 +1324,7 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
       var key = "show" + title, shown = f || bkShow[key] ? list : list.slice(0, lim);
       shown.forEach(function (b) {
         var r = document.createElement("div"), l = rowLine(b), t = document.createElement("div"), bt = document.createElement("button");
-        r.className = "bk " + cls;
+        r.className = "bk " + cls + " st-" + statusClass(l.sub);
         t.innerHTML = "<b></b><small></small>"; t.firstChild.textContent = l.top; t.lastChild.textContent = l.sub;
         bt.type = "button"; bt.textContent = "Open";
         bt.addEventListener("click", function () { openBooking(b.id); });
@@ -1331,7 +1363,7 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
     var q = compute(), name = sv("lead") || sv("cname");
     if (!name && !sv("pdate")) { bmsg("Add a passenger name or a pickup date before saving.", true); return; }
     if (!$("bid").value) $("bid").value = "b" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-    var summary = { date: sv("pdate"), time: timeText(getT("ptime")), name: name, phone: sv("leadphone") || sv("cphone"), vehicle: (q.vc > 1 ? q.vc + " " : "") + vehName(), driver: allDrivers(q).join(", "), total: q.total, status: (isConfirmed() ? "\u2713 Confirmed" : "Quote") + " - " + sv("paystat") };
+    var summary = { date: sv("pdate"), time: timeText(getT("ptime")), name: name, phone: sv("leadphone") || sv("cphone"), vehicle: (q.vc > 1 ? q.vc + " " : "") + vehName(), driver: allDrivers(q).join(", "), total: q.total, status: statusText() };
     bmsg("Saving...");
     syncCall("save", { id: $("bid").value, summary: summary, data: JSON.stringify(collectState()) })
       .then(function () { bmsg("Saved. Everyone using the page can open it from the list."); return loadList(); }).catch(bfail);
