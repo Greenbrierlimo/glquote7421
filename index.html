@@ -481,7 +481,7 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
   var VEH = { yukon1: "Yukon 02", yukon2: "Yukon 03", lincoln: "Lincoln", van: "Transit Van", sprinter: "Mercedes Sprinter Van", pacifica: "Chrysler Pacifica" };
   // Vehicles priced purely by the hour. min = minimum hours (weddings and events are always 3).
   // tip = driver tip per hour. null means not decided yet, so the form shows [not set] instead of a number.
-  var HOURLY = { sprinter: { rate: 175, min: 2, tip: null }, pacifica: { rate: 110, min: 0, tip: null } };
+  var HOURLY = { sprinter: { rate: 175, min: 2, tip: 17 }, pacifica: { rate: 110, min: 0, tip: 15 } };
   function tipAmt(n) { return isNaN(n) ? "[not set]" : "$" + nf(n); }
   var billedManual = false, ahfManual = false;
 
