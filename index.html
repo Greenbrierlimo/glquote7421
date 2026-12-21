@@ -253,6 +253,8 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
               <option value="yukon2">Yukon 03</option>
               <option value="lincoln">Lincoln</option>
               <option value="van">Transit Van</option>
+              <option value="sprinter">Mercedes Sprinter Van</option>
+              <option value="pacifica">Chrysler Pacifica (6 pax, 4 with bags)</option>
             </select>
           </div>
           <div><label for="vcount">Number of vehicles</label><input type="number" id="vcount" min="1" max="3" step="1" inputmode="numeric" value="1"></div>
@@ -476,7 +478,11 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
     ["Morgantown", 7, 105, 840, 119, 1015],
     ["Huntington", 6.5, 97.5, 780, 110.5, 942.5]
   ];
-  var VEH = { yukon1: "Yukon 02", yukon2: "Yukon 03", lincoln: "Lincoln", van: "Transit Van" };
+  var VEH = { yukon1: "Yukon 02", yukon2: "Yukon 03", lincoln: "Lincoln", van: "Transit Van", sprinter: "Mercedes Sprinter Van", pacifica: "Chrysler Pacifica" };
+  // Vehicles priced purely by the hour. min = minimum hours (weddings and events are always 3).
+  // tip = driver tip per hour. null means not decided yet, so the form shows [not set] instead of a number.
+  var HOURLY = { sprinter: { rate: 175, min: 2, tip: null }, pacifica: { rate: 110, min: 0, tip: null } };
+  function tipAmt(n) { return isNaN(n) ? "[not set]" : "$" + nf(n); }
   var billedManual = false, ahfManual = false;
 
   function $(id) { return document.getElementById(id); }
@@ -562,19 +568,25 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
   function timeText(v) { if (!v) return ""; var p = v.split(":"), h = +p[0]; return ((h % 12) || 12) + ":" + p[1] + (h >= 12 ? "pm" : "am"); }
 
   function legCalc(s, isVan, isAff) {
-    var type = document.querySelector('input[name="tripType' + s + '"]:checked').value, hours = 0, trip = 0, grat = 0, desc = "", dn = "";
+    var type = document.querySelector('input[name="tripType' + s + '"]:checked').value, hours = 0, trip = 0, grat = 0, desc = "", dn = "", hv = HOURLY[$("vehicle").value], minNote = "";
     $("setBox" + s).hidden = type !== "set"; $("customBox" + s).hidden = type !== "custom";
     if (type === "set") {
       var d = D[parseInt($("dest" + s).value, 10) || 0];
       hours = d[1]; dn = d[0]; desc = d[0] + ", round trip from LWB";
       if (isVan) { trip = d[5]; grat = d[4]; } else { trip = d[3]; grat = d[2]; }
+      if (hv) {
+        if (hours < hv.min) { hours = hv.min; minNote = " (" + hv.min + " hour minimum)"; }
+        trip = hv.rate * hours; grat = hv.tip === null ? NaN : hv.tip * hours;
+        desc += ", " + hrsText(hours) + " at " + money(hv.rate) + "/hr" + minNote;
+      }
     } else {
       var mins = num("hrs" + s) * 60 + num("mins" + s);
       hours = Math.ceil(mins / 15) * 0.25;
       if ($("event").checked && hours > 0 && hours < 3) hours = 3;
-      var rate = isVan ? VAN : SUV;
-      trip = rate * hours; grat = (isVan ? 17 : 15) * hours;
-      desc = "Custom route, " + hrsText(hours) + " at " + money(rate) + "/hr";
+      if (hv && hours > 0 && hours < hv.min) { hours = hv.min; minNote = " (" + hv.min + " hour minimum)"; }
+      var rate = hv ? hv.rate : isVan ? VAN : SUV;
+      trip = rate * hours; grat = hv ? (hv.tip === null ? NaN : hv.tip * hours) : (isVan ? 17 : 15) * hours;
+      desc = "Custom route, " + hrsText(hours) + " at " + money(rate) + "/hr" + minNote;
     }
     if (isAff) { trip -= 5 * hours; desc += ", affiliate rate"; }
     return { hours: hours, trip: trip, grat: grat, desc: desc, dn: dn };
@@ -729,14 +741,16 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
     if (q.legs > 1 && $("pdate").value && $("pdate2").value && $("pdate2").value < $("pdate").value) w.push("Transfer 2 is dated before transfer 1. Put the transfers in date order.");
     if (q.hours === 0) w.push("Add drive time or pick a destination to price the trip.");
     if (q.isLinc) w.push("The Lincoln is mostly used for the SkyWest pilot runs. It only takes short trips, meaning a round trip from the garage that takes an hour or less. Check the pilot schedule first." + (q.hours > 1 ? " This trip is over an hour, so it is not a short trip." : "") + "");
+    if (q.tips.some(isNaN)) w.push("The driver's tip for the " + VEH[q.veh] + " is not set yet. Ask the office for the amount before you add this trip to the calendar.");
+    if (q.veh === "pacifica" && num("pax") > (num("bags") > 0 ? 4 : 6) * q.vc) w.push("Too many passengers. The Pacifica holds 6, or 4 with bags.");
     if (q.hours > 10) w.push("Over 10 hours of driving. A hotel room is required and charged to the customer (about $200). Add it under other fees.");
     if (q.hours + q.wait > 14) w.push("Over 14 hours of total duty time. Check with the owner before booking.");
     if (q.billed < q.wait - 1 && $("waitMode").value === "full") w.push("Billed wait hours are lower than the expected wait. That is fine if you chose it.");
     $("warns").innerHTML = w.map(function (t) { return "<li>" + esc(t) + "</li>"; }).join("");
 
-    var tipParts = q.tips.map(function (g) { return "$" + nf(g); });
+    var tipParts = q.tips.map(function (g) { return tipAmt(g); });
     var tipTxt = tipParts.join(" and ") + (q.waitTip > 0 ? " + $" + nf(q.waitTip) + " wait" : "");
-    if (q.legs > 1) lastTip = q.legList.map(function (lg, i) { var amt = q.tips[i] + (i === 0 ? q.waitTip : 0); return driversFor(i).map(function (d, k) { return "T" + (i + 1) + " " + (k === 0 && i === 0 && $("requested").checked && d ? "Requested " : "") + (d || "[Driver]") + " tip $" + nf(amt) + (i === 0 && q.waitTip > 0 ? " (incl. $" + nf(q.waitTip) + " wait)" : "") + (i === 0 && q.ahDays ? " +" + (30 * q.ahDays) + " AHF" : ""); }).join(" / "); }).join(" / ");
+    if (q.legs > 1) lastTip = q.legList.map(function (lg, i) { var amt = q.tips[i] + (i === 0 ? q.waitTip : 0); return driversFor(i).map(function (d, k) { return "T" + (i + 1) + " " + (k === 0 && i === 0 && $("requested").checked && d ? "Requested " : "") + (d || "[Driver]") + " tip " + tipAmt(amt) + (i === 0 && q.waitTip > 0 ? " (incl. $" + nf(q.waitTip) + " wait)" : "") + (i === 0 && q.ahDays ? " +" + (30 * q.ahDays) + " AHF" : ""); }).join(" / "); }).join(" / ");
     else lastTip = drivers().map(function (d, i) { return (i === 0 && $("requested").checked && d ? "Requested " : "") + (d || "[Driver]") + " tip " + tipTxt + (q.ahDays ? " +" + (30 * q.ahDays) + " AHF" : ""); }).join(" / ");
     $("tipline").textContent = lastTip;
     $("tipcap").textContent = "Driver's pay, already inside the price. The customer never sees it." + (q.waitTip > 0 ? " Includes $" + nf(q.waitTip) + " wait tip at $9/hr." : "");
@@ -819,7 +833,7 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
   // Title "Yukon-Michael Miller-Plane Sense", location = pickup (with tail or flight #),
   // notes: "2 pax", "DO: ...", "Michael # phone", "Reservation #...", "Sharon tip $15".
   var DRIVER_EMAIL = { Sharon: "eagle_nest44@yahoo.com", Don: "gabesdad0421@hotmail.com", David: "davalderman@gmail.com", Rick: "Rick.keener1954@gmail.com", Randy: "randyhill490@gmail.com", Jim: "jimgoddardsc@yahoo.com" };
-  function vehName() { return { yukon1: "Yukon", yukon2: "Yukon", lincoln: "Lincoln", van: "Van" }[$("vehicle").value]; }
+  function vehName() { return { yukon1: "Yukon", yukon2: "Yukon", lincoln: "Lincoln", van: "Van", sprinter: "Sprinter", pacifica: "Pacifica" }[$("vehicle").value]; }
   function tailText(v) { v = (v || "").trim(); if (!v) return ""; return /^n\d/i.test(v) ? "tail #" + v.toUpperCase() : "Flight " + v; }
   function gcalStamp(dt) {
     function p(n) { return ("0" + n).slice(-2); }
@@ -841,7 +855,7 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
     if ($("broker").checked && sv("resv")) n.push("Reservation #" + sv("resv"));
     var ds = driversFor(i), amt = q.tips[i] + (i === 0 ? q.waitTip : 0);
     ds.forEach(function (drv, k) {
-      n.push((k === 0 && $("requested").checked && drv ? "Requested " : "") + (drv || "[Driver]") + " tip $" + nf(amt) + (i === 0 && q.waitTip > 0 ? " (incl. $" + nf(q.waitTip) + " wait)" : "") + (ahOnLeg(i, sf, q) && $("ahf").checked ? " +30 AHF" : ""));
+      n.push((k === 0 && $("requested").checked && drv ? "Requested " : "") + (drv || "[Driver]") + " tip " + tipAmt(amt) + (i === 0 && q.waitTip > 0 ? " (incl. $" + nf(q.waitTip) + " wait)" : "") + (ahOnLeg(i, sf, q) && $("ahf").checked ? " +30 AHF" : ""));
     });
     var guests = ds.map(function (d) { return DRIVER_EMAIL[d]; }).filter(Boolean);
     var d = sv("pdate" + sf), t = getT("ptime" + sf), url = "", miss = [];
@@ -950,7 +964,7 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
     m = s.match(/(\d+)\s*(?:bags?|suitcases?|luggage)\b/i); if (m) o.bags = m[1];
     m = s.match(/(\d+)\s*(?:car ?seats?|booster)/i); if (m) o.seats = m[1];
     m = s.match(/(\d+)\s*golf/i); if (m) o.golf = m[1];
-    if (/\b(lincoln|town ?car)\b/i.test(s)) o.vehicle = "lincoln"; else if (/\b(van|sprinter|transit)\b/i.test(s)) o.vehicle = "van"; else if (/\b(suv|yukon|suburban)\b/i.test(s)) o.vehicle = "yukon1";
+    if (/\b(lincoln|town ?car)\b/i.test(s)) o.vehicle = "lincoln"; else if (/\b(pacifica|chrysler|mini ?van)\b/i.test(s)) o.vehicle = "pacifica"; else if (/\bsprinter\b/i.test(s)) o.vehicle = "sprinter"; else if (/\b(van|transit)\b/i.test(s)) o.vehicle = "van"; else if (/\b(suv|yukon|suburban)\b/i.test(s)) o.vehicle = "yukon1";
     m = low.match(/(\d+(?:\.\d+)?)\s*(?:hours?|hrs?)\s*(?:of\s*)?(?:wait|waiting)/); if (m) o.wait = m[1];
     m = s.match(/\b(\d{1,2})(?::(\d{2}))?\s*([ap])\.?m\b/i);
     if (m) { var h = +m[1] % 12 + (/p/i.test(m[3]) ? 12 : 0), mi = Math.round((+(m[2] || 0)) / 15) * 15; if (mi === 60) { h = (h + 1) % 24; mi = 0; } o.ptime = h + ":" + p2(mi); }
@@ -988,7 +1002,7 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
       "cphone, cemail: the contact's phone and email\n" +
       "lead: the lead passenger's name\n" +
       "leadphone: the lead passenger's phone\n" +
-      "vehicle: one of yukon1, lincoln, van (use yukon1 for an SUV or a Yukon)\n" +
+      "vehicle: one of yukon1, lincoln, van, sprinter, pacifica (use yukon1 for an SUV or a Yukon)\n" +
       "pax, bags, seats, golf: numbers of passengers, bags, car seats, golf clubs\n" +
       "pdate: pickup date as YYYY-MM-DD\n" +
       "ptime: pickup time as 24-hour HH:MM\n" +
