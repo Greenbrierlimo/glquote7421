@@ -108,7 +108,7 @@ pre.out { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--fon
 .bk { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 9px 0; border-bottom: 1px solid var(--line); }
 .bk small { display: block; color: var(--muted); font-size: 0.8rem; }
 .bk b { font-weight: 600; }
-button.del { color: #c62828; border-color: #c62828; }
+button.del { color: #c62828; border-color: #c62828; white-space: nowrap; }
 .bk.past { opacity: 0.65; }
 .bkmore { margin: 6px 0 2px; font-size: 14px; padding: 8px 12px; }
 #blist { max-height: 340px; overflow-y: auto; }
@@ -1434,10 +1434,11 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
     n.textContent = (/Confirmed|Paid in full|Deposit paid/.test(b.status || "") ? "This trip is CONFIRMED. " : "") + "This does not remove it from the calendar or tell the driver.";
     q.appendChild(t); q.appendChild(n);
     yes.type = no.type = "button"; yes.textContent = "Yes, delete"; yes.className = "del"; no.textContent = "Keep";
-    box.className = "btns"; box.style.margin = "0"; box.style.flexWrap = "nowrap"; box.appendChild(no); box.appendChild(yes);
+    box.className = "btns"; box.style.margin = "0"; box.style.flexWrap = "nowrap"; box.appendChild(yes); box.appendChild(no);
     rowEl.innerHTML = ""; rowEl.appendChild(q); rowEl.appendChild(box); no.focus();
     no.addEventListener("click", function () { rowEl.innerHTML = ""; held.forEach(function (x) { rowEl.appendChild(x); }); });
-    yes.addEventListener("click", function () { yes.disabled = no.disabled = true; yes.textContent = "Deleting..."; deleteBooking(b); });
+    var asked = Date.now();
+    yes.addEventListener("click", function () { if (Date.now() - asked < 600) return; yes.disabled = no.disabled = true; yes.textContent = "Deleting..."; deleteBooking(b); });
   }
   function deleteBooking(b) {
     var isOpen = function () { return $("bid").value === b.id; };
