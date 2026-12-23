@@ -108,6 +108,7 @@ pre.out { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--fon
 .bk { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 9px 0; border-bottom: 1px solid var(--line); }
 .bk small { display: block; color: var(--muted); font-size: 0.8rem; }
 .bk b { font-weight: 600; }
+button.del { color: #c62828; border-color: #c62828; }
 .bk.past { opacity: 0.65; }
 .bkmore { margin: 6px 0 2px; font-size: 14px; padding: 8px 12px; }
 #blist { max-height: 340px; overflow-y: auto; }
@@ -1236,6 +1237,11 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
     }
     clearTimeout(clearTimer); clearTimer = null; b.textContent = "Clear form";
     autoRun();
+    resetForm();
+    $("copymsg").textContent = "Form cleared.";
+    window.scrollTo(0, 0);
+  });
+  function resetForm() {
     Array.prototype.forEach.call(allFields(), function (e) {
       if (e.type === "radio") e.checked = DEF["r:" + e.name + ":" + e.value];
       else if (e.id && (e.id in DEF)) { if (e.type === "checkbox") e.checked = DEF[e.id]; else e.value = DEF[e.id]; }
@@ -1244,9 +1250,7 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
     ahfManual = false; billedManual = false;
     fileHandle = null; curName = "";
     render(); markClean();
-    $("copymsg").textContent = "Form cleared.";
-    window.scrollTo(0, 0);
-  });
+  }
 
   function collectState() {
     var f = {}, r = {}, st = {};
@@ -1384,7 +1388,10 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
         t.innerHTML = "<b></b><small></small>"; t.firstChild.textContent = l.top; t.lastChild.textContent = l.sub;
         bt.type = "button"; bt.textContent = "Open";
         bt.addEventListener("click", function () { openBooking(b.id); });
-        r.appendChild(t); r.appendChild(bt); box.appendChild(r);
+        var db = document.createElement("button"), bs = document.createElement("div"); db.type = "button"; db.className = "del"; db.textContent = "Delete";
+        db.addEventListener("click", function () { askDelete(b, r); });
+        bs.className = "btns"; bs.style.margin = "0"; bs.style.flexWrap = "nowrap"; bs.appendChild(bt); bs.appendChild(db);
+        r.appendChild(t); r.appendChild(bs); box.appendChild(r);
       });
       if (shown.length < list.length) {
         var mb = document.createElement("button"); mb.type = "button"; mb.className = "bkmore";
@@ -1417,6 +1424,37 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
       bmsg("Opened. Changes save on their own. Print booking sheet makes a fresh page.");
       window.scrollTo(0, 0);
     }).catch(bfail);
+  }
+
+  // Delete asks first, then moves the row to the "Deleted" tab of the Google Sheet, so it can be put back.
+  function askDelete(b, rowEl) {
+    var held = Array.prototype.slice.call(rowEl.childNodes), q = document.createElement("div"), box = document.createElement("div"), yes = document.createElement("button"), no = document.createElement("button");
+    var t = document.createElement("b"), n = document.createElement("small");
+    t.textContent = "Delete " + (b.name || "No name") + (b.date ? ", " + dateText(String(b.date)) : "") + "?";
+    n.textContent = (/Confirmed|Paid in full|Deposit paid/.test(b.status || "") ? "This trip is CONFIRMED. " : "") + "This does not remove it from the calendar or tell the driver.";
+    q.appendChild(t); q.appendChild(n);
+    yes.type = no.type = "button"; yes.textContent = "Yes, delete"; yes.className = "del"; no.textContent = "Keep";
+    box.className = "btns"; box.style.margin = "0"; box.style.flexWrap = "nowrap"; box.appendChild(no); box.appendChild(yes);
+    rowEl.innerHTML = ""; rowEl.appendChild(q); rowEl.appendChild(box); no.focus();
+    no.addEventListener("click", function () { rowEl.innerHTML = ""; held.forEach(function (x) { rowEl.appendChild(x); }); });
+    yes.addEventListener("click", function () { yes.disabled = no.disabled = true; yes.textContent = "Deleting..."; deleteBooking(b); });
+  }
+  function deleteBooking(b) {
+    var isOpen = function () { return $("bid").value === b.id; };
+    if (isOpen()) { clearTimeout(autoTimer); blockedId = b.id; }
+    bmsg("Deleting...");
+    var p = chain.then(function () { return syncCall("delete", { id: b.id }); });
+    chain = p.catch(function () {});
+    p.then(function () {
+      bookings = bookings.filter(function (x) { return x.id !== b.id; });
+      if (isOpen()) resetForm();
+      drawList(); bmsg("Deleted " + (b.name || "the booking") + ". It is kept in the Deleted tab of the Google Sheet.");
+    }).catch(function (e) {
+      if (isOpen()) { blockedId = ""; autoSoon(); }
+      drawList();
+      if (e && e.code === "server" && e.msg === "not found") { bmsg("That booking was already deleted."); loadList(); }
+      else bfail(e);
+    });
   }
 
   // ---- Auto-save. Runs a few seconds after the last change, once there is a name and a pickup date.
@@ -1467,6 +1505,9 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
       if (e && e.code === "changed") {
         if (here()) blockedId = snap.id;
         autoMsg("NOT SAVED: someone else changed " + snap.summary.name + "'s booking. Open it again from the list to see their changes, or press Save booking to keep yours.", true);
+      } else if (e && e.msg === "not found") {
+        if (here()) blockedId = snap.id;
+        autoMsg("NOT SAVED: " + snap.summary.name + "'s booking was deleted. Press Save booking to put it back.", true);
       } else if (e && (e.code === "setup" || e.code === "server")) {
         if (here()) blockedId = snap.id;
         autoMsg("NOT SAVED: " + snap.summary.name + ". See the message under Saved bookings, then press Save booking.", true); bfail(e);
