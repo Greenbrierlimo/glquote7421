@@ -207,7 +207,7 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
       <section class="card o11">
         <h2>Saved bookings</h2>
         <input type="hidden" id="bid">
-        <p class="hint">Save a booking so anyone using this page can open it, change it and print a fresh booking sheet.</p>
+        <p class="hint">Bookings save on their own a few seconds after you stop typing, once there is a passenger name and a pickup date. Anyone using this page can open one, change it and print a fresh booking sheet.</p>
         <div class="btns" style="margin:0 0 10px">
           <button type="button" id="bSave" class="primary">Save booking</button>
           <button type="button" id="bSaveNew">Save as new booking</button>
@@ -408,6 +408,7 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
 
     <aside class="card quote" aria-live="polite">
       <h2>Quote</h2>
+      <p class="cap" id="autoMsg" aria-live="polite" style="margin:0 0 10px"></p>
       <div class="badge" id="bbadge"></div>
       <table class="q" id="qtable"></table>
       <ul class="warns" id="warns"></ul>
@@ -705,6 +706,7 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
     pb.textContent = b.textContent;
   }
   function render() {
+    autoSoon();
     if (!$("tdaysm").checked) $("tdays").value = autoDays();
     drawAhd();
     timeCap("ptime"); timeCap("ptime2");
@@ -1233,6 +1235,7 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
       return;
     }
     clearTimeout(clearTimer); clearTimer = null; b.textContent = "Clear form";
+    autoRun();
     Array.prototype.forEach.call(allFields(), function (e) {
       if (e.type === "radio") e.checked = DEF["r:" + e.name + ":" + e.value];
       else if (e.id && (e.id in DEF)) { if (e.type === "checkbox") e.checked = DEF[e.id]; else e.value = DEF[e.id]; }
@@ -1240,7 +1243,7 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
     ["", "2"].forEach(function (x) { $("stops" + x).innerHTML = ""; });
     ahfManual = false; billedManual = false;
     fileHandle = null; curName = "";
-    render();
+    render(); markClean();
     $("copymsg").textContent = "Form cleared.";
     window.scrollTo(0, 0);
   });
@@ -1312,7 +1315,7 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
     } else plain();
   }
   function loadText(txt, name, handle) {
-    try { applyState(JSON.parse(txt)); fileHandle = handle || null; curName = name; msg("Opened " + name + ". Save to Files will update it."); }
+    try { var d = JSON.parse(txt); autoRun(); applyState(d); var fid = (d.f && d.f.bid) || ""; $("bid").value = fid; if (fid) { inSheet[fid] = true; stamps[fid] = (stamps[fid] || []).concat(d.saved); } markClean(); fileHandle = handle || null; curName = name; msg("Opened " + name + ". Save to Files will update it."); }
     catch (e) { msg("That file is not a saved quote."); }
   }
   $("saveBtn").addEventListener("click", function () { saveQuote(false); });
@@ -1404,22 +1407,98 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
     return syncCall("list").then(function (j) { bookings = j.rows || []; drawList(); }).catch(bfail);
   }
   function openBooking(id) {
+    autoRun();
     bmsg("Opening...");
-    syncCall("get", { id: id }).then(function (j) {
-      applyState(JSON.parse(j.data)); $("bid").value = id;
-      bmsg("Opened. Change what you need, then tap Save booking to update it. Print booking sheet makes a fresh page.");
+    chain.then(function () { return syncCall("get", { id: id }); }).then(function (j) {
+      var d = JSON.parse(j.data);
+      applyState(d); $("bid").value = id;
+      inSheet[id] = true; stamps[id] = (stamps[id] || []).concat(d.saved);
+      markClean();
+      bmsg("Opened. Changes save on their own. Print booking sheet makes a fresh page.");
       window.scrollTo(0, 0);
     }).catch(bfail);
   }
-  function saveBooking(asNew) {
-    if (asNew) $("bid").value = "";
-    var q = compute(), name = sv("lead") || sv("cname");
-    if (!name && !sv("pdate")) { bmsg("Add a passenger name or a pickup date before saving.", true); return; }
+
+  // ---- Auto-save. Runs a few seconds after the last change, once there is a name and a pickup date.
+  // It never saves over a change someone else made to the same booking after it was opened here.
+  var AUTO_WAIT = 2500, RETRY_WAIT = 15000, autoTimer = null, cleanSig = null, sendingSig = null, blockedId = "", unsent = 0;
+  var chain = Promise.resolve(), stamps = {}, inSheet = {};
+  function autoMsg(t, bad) { var m = $("autoMsg"); m.textContent = t; m.className = "cap" + (bad ? " bad" : ""); }
+  function formSig() { var s = collectState(); delete s.saved; delete s.f.bid; return JSON.stringify(s); }
+  function whoName() { return sv("lead") || sv("cname"); }
+  function markClean() {
+    clearTimeout(autoTimer); cleanSig = formSig(); sendingSig = null; blockedId = "";
+    autoMsg($("bid").value ? "Auto-save is on. No new changes." : "Auto-save is on. It starts once there is a name and a pickup date.");
+    if (!syncGet()) autoMsg("Auto-save is off on this device. Connect the shared sheet under Saved bookings.", true);
+  }
+  function snapshot() {
     if (!$("bid").value) $("bid").value = "b" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-    var summary = { date: sv("pdate"), time: timeText(getT("ptime")), name: name, phone: sv("leadphone") || sv("cphone"), vehicle: (q.vc > 1 ? q.vc + " " : "") + vehName(), driver: allDrivers(q).join(", "), total: q.total, status: statusText() };
-    bmsg("Saving...");
-    syncCall("save", { id: $("bid").value, summary: summary, data: JSON.stringify(collectState()) })
-      .then(function () { bmsg("Saved. Everyone using the page can open it from the list."); return loadList(); }).catch(bfail);
+    var q = compute(), st = collectState();
+    return { id: $("bid").value, sig: formSig(), stamp: st.saved, data: JSON.stringify(st),
+      summary: { date: sv("pdate"), time: timeText(getT("ptime")), name: whoName(), phone: sv("leadphone") || sv("cphone"), vehicle: (q.vc > 1 ? q.vc + " " : "") + vehName(), driver: allDrivers(q).join(", "), total: q.total, status: statusText() } };
+  }
+  function send(snap, auto) {
+    unsent++;
+    var p = chain.then(function () {
+      if (!auto || !inSheet[snap.id]) return;
+      return syncCall("get", { id: snap.id }).then(function (j) {
+        if ((stamps[snap.id] || []).indexOf(JSON.parse(j.data).saved) < 0) throw { code: "changed" };
+      });
+    }).then(function () {
+      stamps[snap.id] = (stamps[snap.id] || []).concat(snap.stamp);
+      return syncCall("save", { id: snap.id, summary: snap.summary, data: snap.data });
+    }).then(function () { inSheet[snap.id] = true; });
+    chain = p.catch(function () {});
+    p.then(function () { unsent--; }, function () { unsent--; });
+    return p.then(function () {
+      if ($("bid").value === snap.id) { cleanSig = snap.sig; blockedId = ""; }
+      var row = { id: snap.id }; Object.keys(snap.summary).forEach(function (k) { row[k] = snap.summary[k]; });
+      bookings = bookings.filter(function (b) { return b.id !== snap.id; }).concat(row); drawList();
+    });
+  }
+  function autoSend(snap) {
+    var here = function () { return $("bid").value === snap.id; };
+    if (here()) { sendingSig = snap.sig; autoMsg("Saving..."); }
+    send(snap, true).then(function () {
+      autoMsg((here() ? "Saved " : "Saved " + snap.summary.name + " ") + new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) + ".");
+      if (here()) { sendingSig = null; autoSoon(); }
+    }).catch(function (e) {
+      if (here()) sendingSig = null;
+      if (e && e.code === "changed") {
+        if (here()) blockedId = snap.id;
+        autoMsg("NOT SAVED: someone else changed " + snap.summary.name + "'s booking. Open it again from the list to see their changes, or press Save booking to keep yours.", true);
+      } else if (e && (e.code === "setup" || e.code === "server")) {
+        if (here()) blockedId = snap.id;
+        autoMsg("NOT SAVED: " + snap.summary.name + ". See the message under Saved bookings, then press Save booking.", true); bfail(e);
+      } else {
+        autoMsg("NOT SAVED YET: " + snap.summary.name + ". Could not reach the sheet. Trying again. Keep this page open.", true);
+        if (here()) { clearTimeout(autoTimer); autoTimer = setTimeout(autoRun, RETRY_WAIT); }
+        else { unsent++; setTimeout(function () { unsent--; autoSend(snap); }, RETRY_WAIT); }
+      }
+    });
+  }
+  function autoDue() { return !!cleanSig && !!whoName() && !!sv("pdate") && !!syncGet() && formSig() !== cleanSig; }
+  function autoRun() {
+    clearTimeout(autoTimer);
+    if (!autoDue() || (blockedId && blockedId === $("bid").value) || formSig() === sendingSig) return;
+    autoSend(snapshot());
+  }
+  function autoSoon() { if (!cleanSig) return; clearTimeout(autoTimer); autoTimer = setTimeout(autoRun, AUTO_WAIT); }
+  document.querySelector(".wrap").addEventListener("input", autoSoon);
+  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "hidden") autoRun(); });
+  window.addEventListener("online", autoRun);
+  window.addEventListener("beforeunload", function (e) { if (unsent || autoDue()) { autoRun(); e.preventDefault(); e.returnValue = ""; } });
+
+  function saveBooking(asNew) {
+    if (!whoName() && !sv("pdate")) { bmsg("Add a passenger name or a pickup date before saving.", true); return; }
+    clearTimeout(autoTimer);
+    if (asNew) $("bid").value = "";
+    var snap = snapshot();
+    sendingSig = snap.sig; bmsg("Saving..."); autoMsg("Saving...");
+    send(snap, false).then(function () {
+      sendingSig = null; bmsg("Saved. Everyone using the page can open it from the list."); autoMsg("Saved."); autoSoon();
+      return loadList();
+    }).catch(function (e) { sendingSig = null; autoMsg("NOT SAVED. See the message under Saved bookings.", true); bfail(e); if (!e || !e.code) autoTimer = setTimeout(autoRun, RETRY_WAIT); });
   }
   $("bSave").addEventListener("click", function () { saveBooking(false); });
   $("bSaveNew").addEventListener("click", function () { saveBooking(true); });
@@ -1429,7 +1508,7 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
     var u = $("syncUrl").value.trim(), p = $("syncPw").value;
     if (!/^https:\/\/script\.google\.com\//.test(u) || !p) { bmsg("Paste the full sheet link (it starts with https://script.google.com/) and the password.", true); return; }
     try { localStorage.setItem(SYNC_KEY, JSON.stringify({ url: u, pw: p })); } catch (e) { bmsg("This browser will not remember the link. Turn off private browsing and try again.", true); return; }
-    $("syncPw").value = ""; bmsg("Connected. Loading bookings...");
+    $("syncPw").value = ""; bmsg("Connected. Loading bookings..."); blockedId = ""; autoMsg("Auto-save is on."); autoSoon();
     loadList().then(function () { if ($("bmsg").className.indexOf("bad") < 0) bmsg("Connected."); });
   });
   function bookingLink() { var id = $("bid").value; return id && /^https?:/.test(location.href) ? location.href.split("#")[0] + "#b=" + id : ""; }
@@ -1457,6 +1536,7 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
     });
   });
   render();
+  if (!cleanSig) markClean();
 })();
 </script>
 <script>
@@ -1505,7 +1585,7 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
   window.addEventListener("resize", hide);
 
   tip(q(".wrap > p.sub"), q(".wrap > h1"));
-  tip(byText("p.hint", "Save a booking so"), byText("h2", "Saved bookings"));
+  tip(byText("p.hint", "Bookings save on their own"), byText("h2", "Saved bookings"));
   tip(byText("p.hint", "Google Maps total"), labelFor("hrs"));
   tip(byText("p.hint", "Transfer 2 gets its own"), labelFor("legs"));
   tip(byText("p.hint", "Same vehicle, driver"), q("#leg2 h2"));
