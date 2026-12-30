@@ -254,7 +254,7 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
               <option value="yukon2">Yukon 03</option>
               <option value="lincoln">Lincoln</option>
               <option value="van">Transit Van</option>
-              <option value="sprinter">Mercedes Sprinter Van</option>
+              <option value="sprinter">Mercedes Sprinter Van (9 pax)</option>
               <option value="pacifica">Chrysler Pacifica (6 pax, 4 with bags)</option>
             </select>
           </div>
@@ -745,6 +745,7 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
     if (q.hours === 0) w.push("Add drive time or pick a destination to price the trip.");
     if (q.isLinc) w.push("The Lincoln is mostly used for the SkyWest pilot runs. It only takes short trips, meaning a round trip from the garage that takes an hour or less. Check the pilot schedule first." + (q.hours > 1 ? " This trip is over an hour, so it is not a short trip." : "") + "");
     if (q.tips.some(isNaN)) w.push("The driver's tip for the " + VEH[q.veh] + " is not set yet. Ask the office for the amount before you add this trip to the calendar.");
+    if (q.veh === "sprinter" && num("pax") > 9 * q.vc) w.push("Too many passengers. The Mercedes Sprinter holds 9.");
     if (q.veh === "pacifica" && num("pax") > (num("bags") > 0 ? 4 : 6) * q.vc) w.push("Too many passengers. The Pacifica holds 6, or 4 with bags.");
     if (q.hours > 10) w.push("Over 10 hours of driving. A hotel room is required and charged to the customer (about $200). Add it under other fees.");
     if (q.hours + q.wait > 14) w.push("Over 14 hours of total duty time. Check with the owner before booking.");
