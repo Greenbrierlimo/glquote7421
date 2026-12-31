@@ -112,6 +112,9 @@ button.del { color: #c62828; border-color: #c62828; white-space: nowrap; }
 .bk.past { opacity: 0.65; }
 .bkmore { margin: 6px 0 2px; font-size: 14px; padding: 8px 12px; }
 #blist { max-height: 340px; overflow-y: auto; }
+.bktabs { display: flex; gap: 6px; margin: 12px 0 2px; }
+.bktabs button { flex: 1; padding: 10px 6px; }
+.bktabs button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 700; }
 .bkh { font-size: 0.8rem; font-weight: 600; color: var(--muted); margin: 12px 0 2px; text-transform: uppercase; letter-spacing: 0.04em; }
 .cap.bad { color: var(--warn); }
 .bstat { display: flex; gap: 18px; flex-wrap: wrap; padding: 10px 12px; border: 1px solid var(--line); border-radius: 7px; background: var(--field); }
@@ -216,6 +219,7 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
           <button type="button" id="bRefresh">Refresh list</button>
         </div>
         <p class="cap" id="bmsg" aria-live="polite"></p>
+        <div class="bktabs" id="bktabs" role="group" aria-label="Show booked trips or quotes"></div>
         <input type="text" id="bfind" class="ns" placeholder="Search by name, date or driver" autocomplete="off" style="margin-top:10px">
         <div id="blist" style="margin-top:6px"></div>
         <details class="more">
@@ -1370,6 +1374,20 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
     return { top: d + " - " + (b.name || "No name"), sub: p.join(" | ") };
   }
   var bkShow = {};
+  // Booked trips and quotes are kept apart. The choice is remembered on this device.
+  var TAB_KEY = "glq-tab", bkTab = "booked";
+  try { if (/^(booked|quotes|all)$/.test(localStorage.getItem(TAB_KEY) || "")) bkTab = localStorage.getItem(TAB_KEY); } catch (e) {}
+  function isQuote(b) { return statusClass(rowLine(b).sub) === "quote"; }
+  function drawTabs(rows) {
+    var box = $("bktabs"), q = rows.filter(isQuote).length;
+    box.innerHTML = "";
+    [["booked", "Booked", rows.length - q], ["quotes", "Quotes", q], ["all", "All", rows.length]].forEach(function (t) {
+      var bt = document.createElement("button"); bt.type = "button"; bt.textContent = t[1] + " (" + t[2] + ")";
+      bt.setAttribute("aria-pressed", bkTab === t[0] ? "true" : "false");
+      bt.addEventListener("click", function () { bkTab = t[0]; try { localStorage.setItem(TAB_KEY, bkTab); } catch (e) {} drawList(); });
+      box.appendChild(bt);
+    });
+  }
   function drawList() {
     var box = $("blist"), f = $("bfind").value.trim().toLowerCase(), today = new Date().toISOString().slice(0, 10);
     box.innerHTML = "";
@@ -1377,6 +1395,9 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
     lg.innerHTML = '<span style="--c:#1e7d3a">Paid</span><span style="--c:#c98a00">Deposit paid</span><span style="--c:#c62828">Booked, not paid</span><span style="--c:#9aa39e">Quote</span>';
     box.appendChild(lg);
     var rows = bookings.filter(function (b) { return !f || (rowLine(b).top + " " + rowLine(b).sub + " " + (b.phone || "")).toLowerCase().indexOf(f) >= 0; });
+    drawTabs(rows);
+    var found = rows.length, word = bkTab === "booked" ? " booked" : bkTab === "quotes" ? " quotes" : "";
+    if (bkTab !== "all") rows = rows.filter(function (b) { return isQuote(b) === (bkTab === "quotes"); });
     var up = rows.filter(function (b) { return !b.date || String(b.date) >= today; }).sort(function (a, b) { return String(a.date || "9999").localeCompare(String(b.date || "9999")); });
     var past = rows.filter(function (b) { return b.date && String(b.date) < today; }).sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); });
     function group(title, list, cls, lim) {
@@ -1396,7 +1417,7 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
       });
       if (shown.length < list.length) {
         var mb = document.createElement("button"); mb.type = "button"; mb.className = "bkmore";
-        mb.textContent = "Show all " + list.length + " " + title.toLowerCase() + " bookings";
+        mb.textContent = "Show all " + list.length + " " + title.toLowerCase() + (bkTab === "all" ? " bookings" : "");
         mb.addEventListener("click", function () { bkShow[key] = true; drawList(); });
         box.appendChild(mb);
       } else if (!f && bkShow[key] && list.length > lim) {
@@ -1406,9 +1427,9 @@ a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(
         box.appendChild(lb);
       }
     }
-    group("Upcoming", up, "", 5);
-    group("Past", past, "past", 3);
-    if (!rows.length) { var e = document.createElement("p"); e.className = "cap"; e.textContent = bookings.length ? "No bookings match." : "No saved bookings yet."; box.appendChild(e); }
+    group("Upcoming" + word, up, "", 5);
+    group("Past" + word, past, "past", 3);
+    if (!rows.length) { var e = document.createElement("p"); e.className = "cap"; e.textContent = !bookings.length ? "No saved bookings yet." : found ? (bkTab === "quotes" ? "No quotes here. Tap Booked or All." : "No booked trips here. Tap Quotes or All.") : "No bookings match."; box.appendChild(e); }
   }
   function loadList() {
     if (!syncGet()) { $("blist").innerHTML = ""; return Promise.resolve(); }
